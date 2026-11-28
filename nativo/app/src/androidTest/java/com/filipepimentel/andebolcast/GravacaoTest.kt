@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
+import android.view.KeyEvent
 import android.view.View
 import android.widget.TextView
 import androidx.lifecycle.Lifecycle
@@ -125,6 +126,7 @@ class GravacaoTest {
         tocar("som")
         pararEEsperar()
         captura("depois-de-gravar")
+        assertTrue(texto("aviso"), texto("aviso").contains(Regex("\\(\\d+×\\d+\\)")))
         val primeiro = "CASFM 2 - FORA 1 1ª parte.mp4"
         assertTrue("Falta $primeiro em ${videos()}", (videos()[primeiro] ?: 0) > 10_000)
 
@@ -139,6 +141,11 @@ class GravacaoTest {
         Log.i("AndebolCastTeste", "Zoom depois de 2×: ${texto("zoom-barra")}")
         tocar("zoom-barra")
         captura("zoom")
+        tocar("opcoes")
+        SystemClock.sleep(1_500)
+        captura("opcoes")
+        instrumentos.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        SystemClock.sleep(1_000)
         tocar("olho")
         captura("sem-botoes")
         cenario.close()

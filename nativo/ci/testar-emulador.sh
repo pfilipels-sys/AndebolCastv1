@@ -7,6 +7,11 @@ mkdir -p "$saida"
 
 adb install -r -g nativo/app/build/outputs/apk/debug/app-debug.apk || exit 1
 adb install -r -g nativo/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk || exit 1
+# Sem janelas do próprio telemóvel simulado a tapar as capturas
+adb shell settings put secure immersive_mode_confirmations confirmed
+adb shell settings put global hide_error_dialogs 1
+adb shell input keyevent KEYCODE_WAKEUP
+sleep 20
 adb logcat -c
 timeout 600 adb shell am instrument -w -r "$pacote.test/androidx.test.runner.AndroidJUnitRunner" | tee "$saida/testes.txt"
 

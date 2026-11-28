@@ -50,7 +50,8 @@ class Marcador {
             Posicao.CIMA_CENTRO, Posicao.BAIXO_CENTRO -> (cw - total) / 2
             Posicao.CIMA_DIREITA -> cw - total - margem
         }
-        var y = if (q.posicao.emBaixo) ch - alturaCaixa - px(40) else px(30)
+        // Em baixo fica acima dos botões do cronómetro
+        var y = if (q.posicao.emBaixo) ch - alturaCaixa - px(112) else px(30)
         x = max(8f, x)
         y = max(8f, min(ch - alturaCaixa - px(8), y))
         val inicio = x

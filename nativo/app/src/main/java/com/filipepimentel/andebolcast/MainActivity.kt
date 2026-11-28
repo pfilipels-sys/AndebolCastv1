@@ -307,7 +307,8 @@ class MainActivity : ComponentActivity() {
                     r.aviso.orEmpty()
                 } else {
                     val pasta = if (Build.VERSION.SDK_INT >= 29) "Filmes/AndebolCast" else "pasta da aplicação"
-                    listOfNotNull(r.aviso, "Vídeo guardado em $pasta:", r.nome).joinToString("\n")
+                    val tamanho = r.resolucao?.let { " ($it)" }.orEmpty()
+                    listOfNotNull(r.aviso, "Vídeo guardado em $pasta$tamanho:", r.nome).joinToString("\n")
                 }
                 mostrarAviso(mensagem)
             }
@@ -582,7 +583,8 @@ class MainActivity : ComponentActivity() {
             }
         }
         val olho = botao("👁", "olho") { alternarComandos() }
-        val centro = coluna(Gravity.CENTER_HORIZONTAL, botaoTempo, linha(reiniciar, olho))
+        // Numa só linha, para não tapar o marcador quando está em baixo
+        val centro = linha(reiniciar, botaoTempo, olho)
         comandos.addView(centro, no(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
 
         escondiveis.addAll(listOf(topo, blocoCasa, blocoFora, botaoTempo, reiniciar))
@@ -680,6 +682,13 @@ class MainActivity : ComponentActivity() {
             }
         }
         conteudo.addView(escolhas)
+        if (camara != null) {
+            conteudo.addView(TextView(contexto).apply {
+                text = "Zoom desta câmara: ${textoDeZoom(zoomMin)} a ${textoDeZoom(zoomMax)}"
+                tag = "limites-zoom"
+                setPadding(0, dp(6), 0, 0)
+            })
+        }
 
         conteudo.addView(titulo("Posição do marcador"))
         val posicao = Spinner(contexto).apply {

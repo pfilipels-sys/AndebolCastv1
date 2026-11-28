@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -22,7 +23,13 @@ import java.util.Date
 import java.util.Locale
 
 /** Resultado de uma gravação terminada. [nome] é null se não ficou nada guardado. */
-data class VideoGuardado(val nome: String?, val uri: Uri?, val aviso: String?)
+data class VideoGuardado(
+    val nome: String?,
+    val uri: Uri?,
+    val aviso: String?,
+    /** Tamanho real do vídeo, por exemplo "1920×1080". */
+    val resolucao: String? = null,
+)
 
 /**
  * Grava para Filmes/AndebolCast com um nome provisório e, no fim, muda o nome para
@@ -127,8 +134,20 @@ class Gravador(private val contexto: Context) {
         } else {
             renomearFicheiro(uri, base)
         }
-        return VideoGuardado(nome, uri, aviso)
+        return VideoGuardado(nome, uri, aviso, resolucaoDe(uri))
     }
+
+    private fun resolucaoDe(uri: Uri): String? = runCatching {
+        val leitor = MediaMetadataRetriever()
+        try {
+            leitor.setDataSource(contexto, uri)
+            val largura = leitor.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+            val altura = leitor.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+            if (largura != null && altura != null) "$largura×$altura" else null
+        } finally {
+            leitor.release()
+        }
+    }.getOrNull()
 
     private fun candidato(base: String, n: Int) = if (n == 1) "$base.mp4" else "$base ($n).mp4"
 
