@@ -274,6 +274,8 @@ class MainActivity : ComponentActivity() {
         c.cameraControl.setZoomRatio(zoom)
         textoZoom.text = textoDeZoom(zoom)
         botaoZoomMin.text = textoDeZoom(max(ZOOM_INICIAL, zoomMin))
+        // Sem lente abaixo de 1×, o botão seria igual ao "1×"
+        botaoZoomMin.visibility = if (zoomMin < 0.95f) View.VISIBLE else View.GONE
         if (!daBarra && zoomMax > zoomMin) {
             barraZoom.progress = (1000 * ln(zoom / zoomMin) / ln(zoomMax / zoomMin)).roundToInt()
         }

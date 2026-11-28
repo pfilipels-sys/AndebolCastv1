@@ -6,14 +6,21 @@ import android.graphics.Bitmap
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
-import android.view.KeyEvent
 import android.view.View
 import android.widget.TextView
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.action.ViewActions.click
+import androidx.test.espresso.action.ViewActions.replaceText
+import androidx.test.espresso.action.ViewActions.scrollTo
+import androidx.test.espresso.matcher.RootMatchers.isDialog
+import androidx.test.espresso.matcher.ViewMatchers.withId
+import androidx.test.espresso.matcher.ViewMatchers.withTagValue
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
+import org.hamcrest.Matchers.equalTo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -71,6 +78,7 @@ class GravacaoTest {
     }
 
     private fun captura(nome: String) {
+        SystemClock.sleep(2_500) // o telemóvel simulado demora a redesenhar o ecrã
         val imagem = instrumentos.uiAutomation.takeScreenshot() ?: return
         val pasta = contexto.getExternalFilesDir("capturas")!!
         File(pasta, "$nome.png").outputStream().use { imagem.compress(Bitmap.CompressFormat.PNG, 90, it) }
@@ -141,13 +149,35 @@ class GravacaoTest {
         Log.i("AndebolCastTeste", "Zoom depois de 2×: ${texto("zoom-barra")}")
         tocar("zoom-barra")
         captura("zoom")
-        tocar("opcoes")
-        SystemClock.sleep(1_500)
-        captura("opcoes")
-        instrumentos.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-        SystemClock.sleep(1_000)
         tocar("olho")
         captura("sem-botoes")
+        cenario.close()
+    }
+
+    @Test
+    fun opcoesMudamAsEquipasEFicamGuardadas() {
+        abrir()
+        tocar("opcoes")
+        captura("opcoes")
+        fun noDialogo(marca: String) = onView(withTagValue(equalTo<Any>(marca))).inRoot(isDialog())
+        noDialogo("nome-Equipa da casa").perform(scrollTo(), replaceText("BENFICA"))
+        noDialogo("nome-Equipa de fora").perform(scrollTo(), replaceText("SPORTING"))
+        noDialogo("qualidade-1080").perform(scrollTo(), click())
+        noDialogo("novo-jogo").perform(scrollTo())
+        captura("opcoes-fim")
+        onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click())
+        esperar("aplicar as opções") {
+            texto("mais-casa").contains("BENFICA") && texto("mais-fora").contains("SPORTING")
+        }
+        val guardado = contexto.getSharedPreferences("jogo", Context.MODE_PRIVATE)
+        assertEquals("BENFICA", guardado.getString("casa.nome", null))
+        assertEquals("1080", guardado.getString("qualidade", null))
+        // Mudar a qualidade volta a ligar a câmara: tem de continuar a gravar
+        SystemClock.sleep(3_000)
+        gravar(2)
+        captura("equipas-novas")
+        pararEEsperar()
+        assertTrue(videos().containsKey("BENFICA 0 - SPORTING 0 1ª parte.mp4"))
         cenario.close()
     }
 
