@@ -36,7 +36,6 @@ import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
-import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.ArrayAdapter
 import android.widget.TextView
@@ -63,9 +62,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import java.util.Locale
-import kotlin.math.ln
 import kotlin.math.max
-import kotlin.math.pow
 import kotlin.math.roundToInt
 
 private const val ZOOM_INICIAL = 0.6f
@@ -92,8 +89,14 @@ class MainActivity : ComponentActivity() {
     private var video: VideoCapture<Recorder>? = null
     private var qualidade = "720"
     private var zoom = ZOOM_INICIAL
-    private var zoomMin = 1f
-    private var zoomMax = 1f
+    private var camaras: Camaras? = null
+    private var plano: PlanoZoom? = null
+    private var naLarga = false
+    private var grupo: UseCaseGroup? = null
+    private var ultimaTroca = 0L
+    private var avisouLente = false
+    private lateinit var pinca: ScaleGestureDetector
+    private var aBeliscar = false
 
     private val relogio = Handler(Looper.getMainLooper())
     private val tique = object : Runnable {
@@ -111,9 +114,6 @@ class MainActivity : ComponentActivity() {
     private lateinit var botaoParte: TextView
     private lateinit var botaoTempo: TextView
     private lateinit var textoZoom: TextView
-    private lateinit var barraZoom: SeekBar
-    private lateinit var linhaZoom: LinearLayout
-    private lateinit var botaoZoomMin: TextView
     private lateinit var aviso: TextView
     private lateinit var golosCasa: TextView
     private lateinit var golosFora: TextView
@@ -216,6 +216,10 @@ class MainActivity : ComponentActivity() {
             try {
                 val p = futuro.get()
                 fornecedor = p
+                val c = Camaras(applicationContext, p)
+                camaras = c
+                plano = c.planear()
+                naLarga = plano?.usaLarga(zoom, false) == true
                 associar(p)
             } catch (e: Exception) {
                 Log.e("AndebolCast", "Não foi possível abrir a câmara", e)
@@ -246,42 +250,125 @@ class MainActivity : ComponentActivity() {
         val saida = VideoCapture.withOutput(gravacao)
         saida.targetRotation = rotacao
 
-        val grupo = UseCaseGroup.Builder()
+        val novoGrupo = UseCaseGroup.Builder()
             .setViewPort(ViewPort.Builder(Rational(16, 9), rotacao).build())
             .addUseCase(nova)
             .addUseCase(saida)
             .addEffect(sobreposicao.efeito)
             .build()
 
-        p.unbindAll()
-        val c = p.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, grupo)
-        camara = c
+        grupo = novoGrupo
         previsao = nova
         video = saida
-
-        c.cameraInfo.zoomState.value?.let {
-            zoomMin = it.minZoomRatio
-            zoomMax = it.maxZoomRatio
-        }
-        definirZoom(zoom)
+        abrirLente(p)
         aviso.visibility = View.GONE
         atualizar()
     }
 
-    private fun definirZoom(valor: Float, daBarra: Boolean = false) {
-        val c = camara ?: return
-        zoom = valor.coerceIn(zoomMin, zoomMax)
-        c.cameraControl.setZoomRatio(zoom)
-        textoZoom.text = textoDeZoom(zoom)
-        botaoZoomMin.text = textoDeZoom(max(ZOOM_INICIAL, zoomMin))
-        // Sem lente abaixo de 1×, o botão seria igual ao "1×"
-        botaoZoomMin.visibility = if (zoomMin < 0.95f) View.VISIBLE else View.GONE
-        if (!daBarra && zoomMax > zoomMin) {
-            barraZoom.progress = (1000 * ln(zoom / zoomMin) / ln(zoomMax / zoomMin)).roundToInt()
+    /** Liga a câmara que corresponde ao zoom atual: a principal ou a grande angular. */
+    private fun abrirLente(p: ProcessCameraProvider) {
+        val usos = grupo ?: return
+        val atual = plano
+        p.unbindAll()
+        val larga = atual?.larga
+        camara = if (atual != null && naLarga && larga != null) {
+            try {
+                p.bindToLifecycle(this, camaras!!.seletor(larga), usos)
+            } catch (e: Exception) {
+                // Há telemóveis que anunciam a lente mas não a deixam usar
+                Log.e("AndebolCast", "A grande angular não abriu", e)
+                p.unbindAll()
+                plano = PlanoZoom(atual.principal)
+                naLarga = false
+                mostrarAviso("Este telemóvel não deixou abrir a grande angular.")
+                p.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, usos)
+            }
+        } else {
+            p.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, usos)
         }
+        aplicarZoom()
+    }
+
+    /** Muda o zoom; troca de lente quando se atravessa o 1× (nunca durante a gravação). */
+    private fun definirZoom(valor: Float) {
+        val atual = plano ?: return
+        val desejado = valor.coerceIn(atual.min, atual.max)
+        val querLarga = atual.usaLarga(desejado, naLarga)
+        if (querLarga != naLarga) {
+            if (gravador.aGravar) {
+                if (querLarga && !avisouLente) {
+                    avisouLente = true
+                    mostrarAviso(
+                        "Durante a gravação não se muda de lente.\n" +
+                            "Para usar a grande angular, comece a gravar em ${textoDeZoom(atual.min)}.",
+                    )
+                }
+            } else if (SystemClock.elapsedRealtime() - ultimaTroca > 700) {
+                ultimaTroca = SystemClock.elapsedRealtime()
+                naLarga = querLarga
+                zoom = desejado
+                fornecedor?.let { p ->
+                    runCatching { abrirLente(p) }
+                        .onFailure { mostrarAviso("Não foi possível mudar de lente: ${it.message}") }
+                }
+                return
+            }
+        }
+        val faixa = atual.faixa(naLarga)
+        zoom = desejado.coerceIn(faixa.start, faixa.endInclusive)
+        aplicarZoom()
+    }
+
+    private fun aplicarZoom() {
+        val c = camara ?: return
+        val atual = plano ?: return
+        val faixa = atual.faixa(naLarga)
+        zoom = zoom.coerceIn(faixa.start, faixa.endInclusive)
+        c.cameraControl.setZoomRatio(atual.razao(zoom, naLarga))
+        textoZoom.text = textoDeZoom(zoom)
     }
 
     private fun textoDeZoom(v: Float) = String.format(Locale.US, "%.1f×", v)
+
+    /** Toque no valor do zoom: alterna entre o mais aberto e o 1×. */
+    private fun alternarAberto() {
+        val atual = plano ?: return
+        val aberto = max(ZOOM_INICIAL, atual.min)
+        ultimaTroca = 0
+        definirZoom(if (zoom > aberto + 0.05f) aberto else 1f)
+    }
+
+    /** O zoom com dois dedos funciona em qualquer ponto do ecrã, mesmo sobre os botões. */
+    override fun dispatchTouchEvent(evento: MotionEvent): Boolean {
+        pinca.onTouchEvent(evento)
+        if (evento.pointerCount >= 2 && !aBeliscar) {
+            aBeliscar = true
+            val cancelar = MotionEvent.obtain(evento)
+            cancelar.action = MotionEvent.ACTION_CANCEL
+            super.dispatchTouchEvent(cancelar)
+            cancelar.recycle()
+        }
+        if (aBeliscar) {
+            val fim = evento.actionMasked
+            if (fim == MotionEvent.ACTION_UP || fim == MotionEvent.ACTION_CANCEL) aBeliscar = false
+            return true
+        }
+        return super.dispatchTouchEvent(evento)
+    }
+
+    private fun mostrarCamaras() {
+        val relatorio = camaras?.relatorio(plano) ?: return
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Câmaras deste telemóvel")
+            .setMessage(relatorio)
+            .setPositiveButton("Partilhar") { _, _ ->
+                val envio = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, relatorio)
+                startActivity(Intent.createChooser(envio, "Partilhar"))
+            }
+            .setNegativeButton("Fechar", null)
+            .setOnDismissListener { ecraInteiro() }
+            .show()
+    }
 
     private fun semCamara() {
         mostrarAviso(
@@ -467,23 +554,18 @@ class MainActivity : ComponentActivity() {
             setMargins(dp(8), dp(8), dp(8), dp(8))
         }
 
-    @SuppressLint("ClickableViewAccessibility")
     private fun construirEcra(): View {
         val raiz = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
 
         imagem = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FIT_CENTER }
         raiz.addView(imagem, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
-        val pinca = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        pinca = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(detector: ScaleGestureDetector): Boolean {
                 definirZoom(zoom * detector.scaleFactor)
                 return true
             }
-        })
-        imagem.setOnTouchListener { _, evento: MotionEvent ->
-            pinca.onTouchEvent(evento)
-            true
-        }
+        }).apply { isQuickScaleEnabled = false }
 
         comandos = FrameLayout(this)
         raiz.addView(comandos, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -495,12 +577,7 @@ class MainActivity : ComponentActivity() {
         }
 
         // Em cima, à direita: zoom, parte, opções, microfone e gravação
-        botaoZoomMin = botao(textoDeZoom(ZOOM_INICIAL), "zoom-min") { definirZoom(max(ZOOM_INICIAL, zoomMin)) }
-        val zoomUm = botao("1×", "zoom-1") { definirZoom(1f) }
-        val zoomDois = botao("2×", "zoom-2") { definirZoom(2f) }
-        textoZoom = botao(textoDeZoom(ZOOM_INICIAL), "zoom-barra") {
-            linhaZoom.visibility = if (linhaZoom.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        }
+        textoZoom = botao(textoDeZoom(ZOOM_INICIAL), "zoom") { alternarAberto() }
         textoZoom.setTextColor(AMARELO)
         botaoParte = botao("", "parte") {
             jogo.proximaParte()
@@ -513,29 +590,7 @@ class MainActivity : ComponentActivity() {
         }
         botaoGravar = botao("● GRAVAR", "gravar") { alternarGravacao() }
 
-        barraZoom = SeekBar(this).apply {
-            max = 1000
-            tag = "zoom-deslizante"
-            layoutParams = LinearLayout.LayoutParams(dp(260), dp(44))
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(s: SeekBar, valor: Int, doUtilizador: Boolean) {
-                    if (doUtilizador && zoomMax > zoomMin) {
-                        definirZoom(zoomMin * (zoomMax / zoomMin).pow(valor / 1000f), daBarra = true)
-                    }
-                }
-                override fun onStartTrackingTouch(s: SeekBar) {}
-                override fun onStopTrackingTouch(s: SeekBar) {}
-            })
-        }
-        linhaZoom = linha(botaoZoomMin, zoomUm, zoomDois, barraZoom).apply {
-            pintar(this, ESCURO)
-            visibility = View.GONE
-        }
-        val topo = coluna(
-            Gravity.END,
-            linha(textoZoom, botaoParte, opcoes, botaoSom, botaoGravar),
-            linhaZoom,
-        )
+        val topo = coluna(Gravity.END, linha(textoZoom, botaoParte, opcoes, botaoSom, botaoGravar))
         comandos.addView(topo, no(Gravity.TOP or Gravity.END))
 
         // Em baixo, aos lados: golos e exclusões de cada equipa
@@ -684,12 +739,16 @@ class MainActivity : ComponentActivity() {
             }
         }
         conteudo.addView(escolhas)
-        if (camara != null) {
+        plano?.let { atual ->
             conteudo.addView(TextView(contexto).apply {
-                text = "Zoom desta câmara: ${textoDeZoom(zoomMin)} a ${textoDeZoom(zoomMax)}"
+                text = "Zoom: ${textoDeZoom(atual.min)} a ${textoDeZoom(atual.max)} (com dois dedos)"
                 tag = "limites-zoom"
-                setPadding(0, dp(6), 0, 0)
+                setPadding(0, dp(6), 0, dp(4))
             })
+            conteudo.addView(
+                botao("Informação das câmaras", "info-camaras") { mostrarCamaras() },
+                margens(WRAP_CONTENT, WRAP_CONTENT),
+            )
         }
 
         conteudo.addView(titulo("Posição do marcador"))

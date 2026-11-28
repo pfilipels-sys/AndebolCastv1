@@ -6,6 +6,8 @@ import android.graphics.Bitmap
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.View
 import android.widget.TextView
 import androidx.lifecycle.Lifecycle
@@ -145,12 +147,75 @@ class GravacaoTest {
         val todos = videos().keys.filter { it.startsWith("CASFM 2 - FORA 1 1ª parte") }
         assertEquals("Vídeos: $todos", 2, todos.size)
 
-        tocar("zoom-2")
-        Log.i("AndebolCastTeste", "Zoom depois de 2×: ${texto("zoom-barra")}")
-        tocar("zoom-barra")
-        captura("zoom")
         tocar("olho")
         captura("sem-botoes")
+        cenario.close()
+    }
+
+    /** Move dois dedos sobre o ecrã, afastando-os ou aproximando-os. */
+    private fun beliscar(distanciaInicial: Float, distanciaFinal: Float) {
+        var largura = 0
+        var altura = 0
+        cenario.onActivity {
+            largura = it.window.decorView.width
+            altura = it.window.decorView.height
+        }
+        val cx = largura / 2f
+        val cy = altura / 2f
+        val inicio = SystemClock.uptimeMillis()
+        fun enviar(acao: Int, dedos: Int, distancia: Float) {
+            val propriedades = Array(dedos) { i ->
+                MotionEvent.PointerProperties().apply {
+                    id = i
+                    toolType = MotionEvent.TOOL_TYPE_FINGER
+                }
+            }
+            val coordenadas = Array(dedos) { i ->
+                MotionEvent.PointerCoords().apply {
+                    x = cx + (if (i == 0) -distancia else distancia) / 2
+                    y = cy
+                    pressure = 1f
+                    size = 1f
+                }
+            }
+            val evento = MotionEvent.obtain(
+                inicio, SystemClock.uptimeMillis(), acao, dedos, propriedades, coordenadas,
+                0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0,
+            )
+            assertTrue(instrumentos.uiAutomation.injectInputEvent(evento, true))
+            evento.recycle()
+            SystemClock.sleep(30)
+        }
+        val segundo = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        enviar(MotionEvent.ACTION_DOWN, 1, distanciaInicial)
+        enviar(MotionEvent.ACTION_POINTER_DOWN or segundo, 2, distanciaInicial)
+        for (passo in 1..20) {
+            enviar(MotionEvent.ACTION_MOVE, 2, distanciaInicial + (distanciaFinal - distanciaInicial) * passo / 20)
+        }
+        enviar(MotionEvent.ACTION_POINTER_UP or segundo, 2, distanciaFinal)
+        enviar(MotionEvent.ACTION_UP, 1, distanciaFinal)
+        SystemClock.sleep(800)
+    }
+
+    private fun zoomNoEcra() = texto("zoom").removeSuffix("×").toFloat()
+
+    @Test
+    fun zoomComDoisDedos() {
+        abrir()
+        val antes = zoomNoEcra()
+        beliscar(250f, 900f)
+        val aproximado = zoomNoEcra()
+        captura("zoom-dedos")
+        Log.i("AndebolCastTeste", "Zoom: $antes -> $aproximado")
+        assertTrue("Afastar os dedos devia aproximar: $antes -> $aproximado", aproximado > antes * 1.5f)
+        beliscar(900f, 250f)
+        assertTrue("Juntar os dedos devia afastar: $aproximado -> ${zoomNoEcra()}", zoomNoEcra() < aproximado)
+        // Dois dedos em cima dos botões não podem marcar golos
+        assertEquals("+1\nCASFM", texto("mais-casa"))
+        tocar("zoom")
+        tocar("opcoes")
+        onView(withTagValue(equalTo<Any>("info-camaras"))).inRoot(isDialog()).perform(scrollTo(), click())
+        captura("camaras")
         cenario.close()
     }
 
