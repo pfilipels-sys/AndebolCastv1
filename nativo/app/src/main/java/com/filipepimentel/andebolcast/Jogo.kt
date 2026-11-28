@@ -6,6 +6,8 @@ enum class Lado { CASA, FORA }
 
 class Equipa(var nome: String, var cor: Int) {
     var golos = 0
+    /** Logótipo em texto ("data:image/png;base64,…") ou vazio. */
+    var logo = ""
     /** Segundos que faltam a cada exclusão ativa. */
     var exclusoes: List<Int> = emptyList()
 }
@@ -23,6 +25,9 @@ data class Quadro(
     val exclusoesCasa: List<Int>,
     val exclusoesFora: List<Int>,
     val posicao: Posicao,
+    val logoCasa: String = "",
+    val logoFora: String = "",
+    val mostrarEmblema: Boolean = true,
 )
 
 enum class Posicao(val titulo: String) {
@@ -54,6 +59,7 @@ class Jogo {
     var parte = 0
     var segundos = 0
     var posicao = Posicao.CIMA_ESQUERDA
+    var mostrarEmblema = true
     var aContar = false
         private set
     private var ultimoMs = 0L
@@ -95,6 +101,13 @@ class Jogo {
         restoMs = 0
     }
 
+    /** Acerta o cronómetro à mão (tempo inicial). */
+    fun definirTempo(total: Int, agora: Long) {
+        segundos = maxOf(0, total)
+        restoMs = 0
+        ultimoMs = agora
+    }
+
     fun golo(lado: Lado, diferenca: Int) {
         val e = equipa(lado)
         e.golos = maxOf(0, e.golos + diferenca)
@@ -129,13 +142,21 @@ class Jogo {
     }
 
     /** Nome do vídeo, por exemplo "CASFM 23 - GARRETT 20 1ª parte". */
+    private fun limpar(nome: String) = nome.replace(PROIBIDOS, "").trimStart('.').trim()
+
     fun nomeFicheiro(): String {
-        fun limpar(nome: String) = nome.replace(PROIBIDOS, "").trimStart('.').trim()
         return "${limpar(casa.nome)} ${casa.golos} - ${limpar(fora.nome)} ${fora.golos} ${PARTES_FICHEIRO[parte]}".trim()
     }
 
     fun quadro() = Quadro(
         casa.nome, fora.nome, casa.cor, fora.cor, casa.golos, fora.golos,
         PARTES[parte], formatar(segundos), casa.exclusoes, fora.exclusoes, posicao,
+        casa.logo, fora.logo, mostrarEmblema,
     )
+
+    /** Nome do vídeo de um destaque, por exemplo "destaque-CASFM-vs-FORA-P1-12m34s". */
+    fun nomeDestaque(): String {
+        val tempo = formatar(segundos).replace(":", "m") + "s"
+        return "destaque-${limpar(casa.nome)}-vs-${limpar(fora.nome)}-P${parte + 1}-$tempo"
+    }
 }

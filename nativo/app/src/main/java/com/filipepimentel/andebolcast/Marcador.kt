@@ -1,8 +1,10 @@
 package com.filipepimentel.andebolcast
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Build
@@ -11,10 +13,12 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Desenha o marcador numa imagem com [largura] x [altura] pontos, já na posição direita. */
-class Marcador {
+class Marcador(private val emblema: Bitmap? = null) {
     private val caixa = Paint(Paint.ANTI_ALIAS_FLAG)
     private val texto = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val retangulo = RectF()
+    private val contorno = Path()
+    private val desenho = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
     private val negrito = letra(Typeface.SANS_SERIF, 800)
     private val forte = letra(Typeface.SANS_SERIF, 900)
@@ -32,7 +36,6 @@ class Marcador {
         fun px(v: Int) = (v * s).roundToInt().toFloat()
 
         val alturaCaixa = px(44)
-        val faixa = px(7)
         texto.typeface = negrito
         texto.textSize = px(16)
         texto.textScaleX = 1f
@@ -42,7 +45,18 @@ class Marcador {
         val nomeFora = larguraNome(q.nomeFora)
         val golos = px(46)
         val tempo = px(96)
-        val total = (faixa + golos) * 2 + nomeCasa + nomeFora + tempo
+        val caixaLogo = px(44)
+        val folga = px(3)
+        val clube = emblema.takeIf { q.mostrarEmblema }
+        val logoCasa = Logotipos.redondo(q.logoCasa)
+        val logoFora = Logotipos.redondo(q.logoFora)
+        // O placar tem as pontas em meia-lua, com a cor de cada equipa
+        val raio = alturaCaixa / 2
+        // O emblema fica à parte, num círculo antes do placar
+        val espacoEmblema = if (clube != null) alturaCaixa + px(6) else 0f
+        val placar = (raio + golos) * 2 + nomeCasa + nomeFora + tempo +
+            listOfNotNull(logoCasa, logoFora).size * caixaLogo
+        val total = espacoEmblema + placar
 
         val margem = px(20)
         var x = when (q.posicao) {
@@ -51,16 +65,32 @@ class Marcador {
             Posicao.CIMA_DIREITA -> cw - total - margem
         }
         // Em baixo fica acima dos botões do cronómetro
-        var y = if (q.posicao.emBaixo) ch - alturaCaixa - px(112) else px(30)
+        var y = if (q.posicao.emBaixo) ch - alturaCaixa - px(112) else px(58)
         x = max(8f, x)
         y = max(8f, min(ch - alturaCaixa - px(8), y))
-        val inicio = x
+        val inicioEmblema = x
+        val inicio = x + espacoEmblema
 
         caixa.color = Color.argb(235, 15, 23, 42)
         caixa.setShadowLayer(12 * s, 0f, 4 * s, Color.argb(115, 0, 0, 0))
-        arredondado(canvas, x, y, total, alturaCaixa, 8 * s)
+        if (clube != null) canvas.drawCircle(inicioEmblema + raio, y + raio, raio, caixa)
+        arredondado(canvas, inicio, y, placar, alturaCaixa, raio)
         caixa.clearShadowLayer()
 
+        /** Meia-lua de uma das pontas do placar. */
+        fun ponta(cor: Int, esquerda: Boolean) {
+            caixa.color = cor
+            retangulo.set(x, y, x + raio, y + alturaCaixa)
+            val cantos = if (esquerda) {
+                floatArrayOf(raio, raio, 0f, 0f, 0f, 0f, raio, raio)
+            } else {
+                floatArrayOf(0f, 0f, raio, raio, raio, raio, 0f, 0f)
+            }
+            contorno.rewind()
+            contorno.addRoundRect(retangulo, cantos, Path.Direction.CW)
+            canvas.drawPath(contorno, caixa)
+            x += raio
+        }
         fun bloco(w: Float, cor: Int) {
             caixa.color = cor
             canvas.drawRect(x, y, x + w, y + alturaCaixa, caixa)
@@ -77,9 +107,20 @@ class Marcador {
             canvas.drawText(t, x + w / 2, centro - (m.ascent + m.descent) / 2, texto)
         }
         val meio = y + alturaCaixa / 2
+        fun logotipo(imagem: Bitmap) {
+            val r = caixaLogo / 2 - folga
+            retangulo.set(x + caixaLogo / 2 - r, meio - r, x + caixaLogo / 2 + r, meio + r)
+            canvas.drawBitmap(imagem, null, retangulo, desenho)
+            x += caixaLogo
+        }
 
-        bloco(faixa, q.corCasa)
-        x += faixa
+        clube?.let {
+            retangulo.set(inicioEmblema + folga, y + folga, inicioEmblema + alturaCaixa - folga, y + alturaCaixa - folga)
+            canvas.drawBitmap(it, null, retangulo, desenho)
+        }
+        x = inicio
+        ponta(q.corCasa, esquerda = true)
+        logoCasa?.let(::logotipo)
         escrever(q.nomeCasa, nomeCasa, meio, px(16), negrito, Color.WHITE)
         x += nomeCasa
         bloco(golos, Color.rgb(30, 41, 59))
@@ -94,7 +135,8 @@ class Marcador {
         x += golos
         escrever(q.nomeFora, nomeFora, meio, px(16), negrito, Color.WHITE)
         x += nomeFora
-        bloco(faixa, q.corFora)
+        logoFora?.let(::logotipo)
+        ponta(q.corFora, esquerda = false)
 
         // Exclusões: caixas amarelas do lado da equipa, por baixo (ou por cima) do marcador
         val alturaExcl = px(22)
@@ -102,16 +144,16 @@ class Marcador {
         val yExcl = if (q.posicao.emBaixo) y - alturaExcl - px(4) else y + alturaCaixa + px(4)
         fun exclusao(esquerda: Float, segundos: Int) {
             caixa.color = Color.rgb(250, 204, 21)
-            arredondado(canvas, esquerda, yExcl, larguraExcl, alturaExcl, 5 * s)
+            arredondado(canvas, esquerda, yExcl, larguraExcl, alturaExcl, alturaExcl / 2)
             x = esquerda
             escrever("2' " + Jogo.formatar(segundos), larguraExcl, yExcl + alturaExcl / 2,
                 px(12), relogio, Color.rgb(9, 13, 22))
         }
         q.exclusoesCasa.forEachIndexed { i, seg ->
-            exclusao(inicio + i * (larguraExcl + px(4)), seg)
+            exclusao(inicio + px(12) + i * (larguraExcl + px(4)), seg)
         }
         q.exclusoesFora.forEachIndexed { i, seg ->
-            exclusao(inicio + total - larguraExcl - i * (larguraExcl + px(4)), seg)
+            exclusao(inicio + placar - px(12) - larguraExcl - i * (larguraExcl + px(4)), seg)
         }
     }
 

@@ -6,6 +6,7 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
@@ -151,7 +152,8 @@ class MainActivity : ComponentActivity() {
 
         carregar()
         gravador = Gravador(applicationContext)
-        sobreposicao = Sobreposicao(jogo.quadro())
+        val emblema = BitmapFactory.decodeResource(resources, R.drawable.emblema)
+        sobreposicao = Sobreposicao(jogo.quadro(), Logotipos.recortar(emblema))
         setContentView(construirEcra())
         ecraInteiro()
         atualizar()
@@ -474,6 +476,7 @@ class MainActivity : ComponentActivity() {
             e.putString("$chave.nome", equipa.nome)
             e.putInt("$chave.cor", equipa.cor)
             e.putInt("$chave.golos", equipa.golos)
+            e.putString("$chave.logo", equipa.logo)
             e.putString("$chave.exclusoes", equipa.exclusoes.joinToString(","))
         }
         e.putInt("parte", jogo.parte)
@@ -490,6 +493,7 @@ class MainActivity : ComponentActivity() {
             equipa.nome = d.getString("$chave.nome", null) ?: equipa.nome
             equipa.cor = d.getInt("$chave.cor", equipa.cor)
             equipa.golos = d.getInt("$chave.golos", 0)
+            equipa.logo = d.getString("$chave.logo", "").orEmpty()
             equipa.exclusoes = d.getString("$chave.exclusoes", "").orEmpty()
                 .split(",").mapNotNull { it.toIntOrNull() }
         }
@@ -778,7 +782,10 @@ class MainActivity : ComponentActivity() {
             .setPositiveButton("Guardar") { _, _ ->
                 fun aplicar(equipa: Equipa, c: Pair<EditText, () -> Int>) {
                     val nome = c.first.text.toString().trim()
-                    if (nome.isNotEmpty()) equipa.nome = nome
+                    if (nome.isNotEmpty()) {
+                        if (nome != equipa.nome) equipa.logo = ""
+                        equipa.nome = nome
+                    }
                     equipa.cor = c.second()
                 }
                 aplicar(jogo.casa, casa)

@@ -1,5 +1,6 @@
 package com.filipepimentel.andebolcast
 
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.PorterDuff
@@ -11,9 +12,9 @@ import androidx.camera.effects.Frame
 import androidx.camera.effects.OverlayEffect
 
 /** Junta o marcador a cada imagem da câmara, tanto no ecrã como no vídeo gravado. */
-class Sobreposicao(@Volatile var quadro: Quadro) {
+class Sobreposicao(@Volatile var quadro: Quadro, emblema: Bitmap? = null) {
     private val linha = HandlerThread("marcador").apply { start() }
-    private val marcador = Marcador()
+    private val marcador = Marcador(emblema)
     private val matriz = Matrix()
 
     val efeito = OverlayEffect(
