@@ -24,7 +24,6 @@ import android.util.Rational
 import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.ScaleGestureDetector
 import android.view.Surface
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -63,6 +62,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import java.util.Locale
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -96,8 +96,9 @@ class MainActivity : ComponentActivity() {
     private var grupo: UseCaseGroup? = null
     private var ultimaTroca = 0L
     private var avisouLente = false
-    private lateinit var pinca: ScaleGestureDetector
     private var aBeliscar = false
+    private var distanciaInicial = 0f
+    private var zoomInicial = 1f
 
     private val relogio = Handler(Looper.getMainLooper())
     private val tique = object : Runnable {
@@ -340,22 +341,37 @@ class MainActivity : ComponentActivity() {
         definirZoom(if (zoom > aberto + 0.05f) aberto else 1f)
     }
 
-    /** O zoom com dois dedos funciona em qualquer ponto do ecrã, mesmo sobre os botões. */
+    /**
+     * Zoom com dois dedos, em qualquer ponto do ecrã (mesmo sobre os botões): acompanha a
+     * distância entre os dedos desde o primeiro milímetro.
+     */
     override fun dispatchTouchEvent(evento: MotionEvent): Boolean {
-        pinca.onTouchEvent(evento)
+        val acao = evento.actionMasked
         if (evento.pointerCount >= 2 && !aBeliscar) {
             aBeliscar = true
+            distanciaInicial = 0f
+            // O botão por baixo do primeiro dedo deixa de contar como toque
             val cancelar = MotionEvent.obtain(evento)
             cancelar.action = MotionEvent.ACTION_CANCEL
             super.dispatchTouchEvent(cancelar)
             cancelar.recycle()
         }
-        if (aBeliscar) {
-            val fim = evento.actionMasked
-            if (fim == MotionEvent.ACTION_UP || fim == MotionEvent.ACTION_CANCEL) aBeliscar = false
-            return true
+        if (!aBeliscar) return super.dispatchTouchEvent(evento)
+
+        if (evento.pointerCount >= 2 && acao == MotionEvent.ACTION_MOVE) {
+            val distancia = hypot(evento.getX(0) - evento.getX(1), evento.getY(0) - evento.getY(1))
+            if (distanciaInicial <= 0f) {
+                distanciaInicial = maxOf(distancia, dp(24).toFloat())
+                zoomInicial = zoom
+            } else {
+                definirZoom(zoomInicial * distancia / distanciaInicial)
+            }
+        } else if (acao == MotionEvent.ACTION_POINTER_DOWN || acao == MotionEvent.ACTION_POINTER_UP) {
+            distanciaInicial = 0f // mudaram os dedos: recomeça a partir do zoom atual
+        } else if (acao == MotionEvent.ACTION_UP || acao == MotionEvent.ACTION_CANCEL) {
+            aBeliscar = false
         }
-        return super.dispatchTouchEvent(evento)
+        return true
     }
 
     private fun mostrarCamaras() {
@@ -563,13 +579,6 @@ class MainActivity : ComponentActivity() {
 
         imagem = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FIT_CENTER }
         raiz.addView(imagem, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-
-        pinca = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-            override fun onScale(detector: ScaleGestureDetector): Boolean {
-                definirZoom(zoom * detector.scaleFactor)
-                return true
-            }
-        }).apply { isQuickScaleEnabled = false }
 
         comandos = FrameLayout(this)
         raiz.addView(comandos, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))

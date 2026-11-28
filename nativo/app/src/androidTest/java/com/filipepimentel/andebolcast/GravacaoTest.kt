@@ -224,12 +224,13 @@ class GravacaoTest {
     fun zoomComDoisDedos() {
         abrir()
         val antes = zoomNoEcra()
-        beliscar(250f, 900f)
+        beliscar(200f, 700f)
         val aproximado = zoomNoEcra()
         captura("zoom-dedos")
         Log.i("AndebolCastTeste", "Zoom: $antes -> $aproximado")
-        assertTrue("Afastar os dedos devia aproximar: $antes -> $aproximado", aproximado > antes * 1.5f)
-        beliscar(900f, 250f)
+        // 3,5 vezes mais afastados: o zoom acompanha quase por inteiro
+        assertTrue("Afastar os dedos devia aproximar: $antes -> $aproximado", aproximado > antes * 2.5f)
+        beliscar(700f, 200f)
         assertTrue("Juntar os dedos devia afastar: $aproximado -> ${zoomNoEcra()}", zoomNoEcra() < aproximado)
         // Dois dedos em cima dos botões não podem marcar golos
         assertEquals("+1\nCASFM", texto("mais-casa"))
