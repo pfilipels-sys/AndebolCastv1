@@ -1,0 +1,40 @@
+name: Criar APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Instalar dependências
+        run: npm install --no-audit --no-fund
+      - name: Preparar a aplicação
+        run: |
+          npm run web
+          npx cap add android
+          node scripts/patch-android.js
+          npx cap sync android
+      - name: Compilar o APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../AndebolCast.apk
+      - name: Publicar o APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "apk-${{ github.run_number }}" AndebolCast.apk --title "AndebolCast ${{ github.run_number }}" --notes "Descarregue o ficheiro AndebolCast.apk e instale no telemóvel."

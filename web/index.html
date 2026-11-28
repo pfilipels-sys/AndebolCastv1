@@ -1,0 +1,3512 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1d4ed8" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="AndebolCast" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icon-round-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <title>AndebolCast</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #090d16;
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    #app {
+      position: relative;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: #000;
+    }
+    canvas#broadcastCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+      touch-action: none; /* o gesto de beliscar controla o zoom */
+    }
+    video#cameraFeed {
+      display: none;
+    }
+
+    /* HUD OVERLAY (Never recorded in video) */
+    .hud-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom), var(--badge-h, 0px)) max(12px, env(safe-area-inset-left));
+      transition: opacity 0.2s ease;
+    }
+    .hud-layer.hidden-hud .hud-hideable {
+      opacity: 0;
+      pointer-events: none !important;
+    }
+
+    /* Top Bar */
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .top-left-group, .top-right-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+      flex-wrap: wrap;
+    }
+
+    .glass-btn {
+      background: rgba(15, 23, 42, 0.62);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #fff;
+      border-radius: 12px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+    .glass-btn:active {
+      transform: scale(0.94);
+      background: rgba(30, 41, 59, 0.85);
+    }
+    .glass-btn.remote-active {
+      border-color: rgba(52, 211, 153, 0.7);
+      background: rgba(6, 95, 70, 0.72);
+      color: #a7f3d0;
+    }
+    .rec-btn.recording {
+      background: rgba(220, 38, 38, 0.78);
+      border-color: rgba(254, 202, 202, 0.6);
+      animation: pulseRec 1.5s infinite;
+    }
+    @keyframes pulseRec {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5); }
+      50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+    }
+    .rec-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #ef4444;
+    }
+    .rec-btn.recording .rec-dot {
+      background: #fff;
+    }
+
+    /* Bottom Controls (Thumbs Zone) */
+    .hud-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 10px;
+      width: 100%;
+    }
+    .team-pad {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: auto;
+      width: 138px;
+      max-width: 34vw;
+    }
+    .team-pad.right {
+      align-items: flex-end;
+    }
+
+    /* Active 2-min pills on HUD */
+    .penalties-hud-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      width: 100%;
+    }
+    .pen-pill {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(234, 179, 8, 0.88);
+      color: #090d16;
+      font-weight: 800;
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.4);
+    }
+    .pen-pill button {
+      background: rgba(0,0,0,0.2);
+      border: none;
+      color: #090d16;
+      font-weight: 900;
+      border-radius: 4px;
+      padding: 1px 5px;
+      cursor: pointer;
+    }
+
+    .two-min-btn {
+      width: 100%;
+      padding: 9px 8px;
+      border-radius: 12px;
+      border: 1px solid rgba(250, 204, 21, 0.45);
+      background: rgba(161, 98, 7, 0.58);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: #fef08a;
+      font-weight: 800;
+      font-size: 12px;
+      cursor: pointer;
+      text-align: center;
+    }
+    .two-min-btn:active {
+      transform: scale(0.95);
+    }
+
+    .score-controls-row {
+      display: flex;
+      gap: 6px;
+      width: 100%;
+    }
+    .goal-plus-btn {
+      flex: 1;
+      height: 64px;
+      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: rgba(15, 23, 42, 0.65);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.35);
+    }
+    .goal-plus-btn:active {
+      transform: scale(0.93);
+      background: rgba(37, 99, 235, 0.75);
+    }
+    .goal-plus-btn .big {
+      font-size: 19px;
+      font-weight: 900;
+      line-height: 1.1;
+    }
+    .goal-plus-btn .sub {
+      font-size: 11px;
+      font-weight: 700;
+      opacity: 0.85;
+      letter-spacing: 0.5px;
+    }
+    .goal-minus-btn {
+      width: 40px;
+      height: 64px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(15, 23, 42, 0.58);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: #cbd5e1;
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .goal-minus-btn:active {
+      transform: scale(0.92);
+      background: rgba(220, 38, 38, 0.65);
+      color: #fff;
+    }
+
+    /* Center Clock & Eye Controls */
+    .center-pad {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+    .clock-toggle-btn {
+      padding: 12px 16px;
+      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(22, 163, 74, 0.72);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: #fff;
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+      min-width: 112px;
+      text-align: center;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.35);
+    }
+    .clock-toggle-btn.running {
+      background: rgba(217, 119, 6, 0.76);
+    }
+    .clock-toggle-btn:active {
+      transform: scale(0.94);
+    }
+    .mini-row {
+      display: flex;
+      gap: 6px;
+    }
+    .icon-circle-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(15, 23, 42, 0.62);
+      backdrop-filter: blur(8px);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* DEDICATED REMOTE CONTROLLER CONSOLE (When another phone connects as Controlo) */
+    #remoteConsole {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      background: radial-gradient(circle at top, #172554 0%, #090d16 70%);
+      padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom), var(--badge-h, 0px)) max(14px, env(safe-area-inset-left));
+    }
+    #remoteConsole.active {
+      display: flex;
+    }
+    .remote-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .remote-status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(16, 185, 129, 0.18);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      color: #6ee7b7;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 6px 10px;
+      border-radius: 999px;
+    }
+    .remote-scoreboard {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 20px;
+      padding: 16px;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 12px;
+      text-align: center;
+    }
+    .remote-team-box .r-name {
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+    }
+    .remote-team-box .r-score {
+      font-size: 42px;
+      font-weight: 900;
+      line-height: 1.1;
+      margin-top: 2px;
+    }
+    .remote-clock-box .r-period {
+      font-size: 11px;
+      font-weight: 800;
+      color: #facc15;
+      text-transform: uppercase;
+    }
+    .remote-clock-box .r-time {
+      font-size: 28px;
+      font-weight: 900;
+      font-family: monospace;
+      margin: 2px 0;
+    }
+    .remote-pads {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      flex: 1;
+      align-content: center;
+      margin: 12px 0;
+    }
+    .remote-col {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 20px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .remote-goal-btn {
+      height: 82px;
+      border-radius: 16px;
+      border: none;
+      color: #fff;
+      font-size: 22px;
+      font-weight: 900;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+    }
+    .remote-goal-btn:active {
+      transform: scale(0.95);
+    }
+    .remote-sub-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .remote-action-btn {
+      padding: 12px 8px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.16);
+      background: rgba(30, 41, 59, 0.9);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .remote-action-btn.pen {
+      background: rgba(234, 179, 8, 0.22);
+      border-color: rgba(250, 204, 21, 0.55);
+      color: #fde047;
+    }
+    .remote-action-btn:active {
+      transform: scale(0.95);
+    }
+    .remote-footer-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.84);
+      backdrop-filter: blur(8px);
+      z-index: 60;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px 16px max(16px, var(--badge-h, 0px));
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+    .modal-card {
+      background: #0f172a;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 20px;
+      width: 100%;
+      max-width: 450px;
+      max-height: calc(90dvh - var(--badge-h, 0px));
+      overflow-y: auto;
+      padding: 20px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.65);
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .modal-header h2 {
+      font-size: 18px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .close-modal {
+      background: rgba(255,255,255,0.1);
+      border: none;
+      color: #fff;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .form-group.full {
+      grid-column: span 2;
+    }
+    label {
+      font-size: 12px;
+      font-weight: 700;
+      color: #94a3b8;
+      text-transform: uppercase;
+    }
+    input[type="text"], input[type="number"], select {
+      background: #1e293b;
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 10px;
+      padding: 10px 12px;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+      width: 100%;
+    }
+    input[type="color"] {
+      width: 100%;
+      height: 40px;
+      border: none;
+      border-radius: 10px;
+      background: #1e293b;
+      cursor: pointer;
+    }
+    .primary-btn {
+      width: 100%;
+      padding: 12px;
+      border-radius: 12px;
+      border: none;
+      background: #1d4ed8;
+      color: #fff;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      margin-top: 8px;
+    }
+    .secondary-btn {
+      width: 100%;
+      padding: 10px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.2);
+      background: #1e293b;
+      color: #e2e8f0;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-top: 8px;
+    }
+    video#previewVideo {
+      width: 100%;
+      border-radius: 12px;
+      background: #000;
+      margin-bottom: 12px;
+      max-height: 55dvh;
+    }
+    #installBanner {
+      display: none;
+      background: linear-gradient(135deg, #1d4ed8, #0f172a);
+      border: 1px solid rgba(250, 204, 21, 0.5);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .remote-box-card {
+      background: #1e293b;
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .code-display {
+      font-family: monospace;
+      font-size: 24px;
+      font-weight: 900;
+      letter-spacing: 3px;
+      color: #facc15;
+      background: #090d16;
+      padding: 8px 12px;
+      border-radius: 10px;
+      text-align: center;
+      margin: 8px 0;
+    }
+    #qrContainer {
+      display: flex;
+      justify-content: center;
+      background: #ffffff;
+      padding: 10px;
+      border-radius: 12px;
+      width: fit-content;
+      margin: 10px auto;
+    }
+    .conn-pill {
+      font-size: 12px;
+      font-weight: 700;
+      color: #94a3b8;
+      margin-top: 6px;
+    }
+    .conn-pill.ok {
+      color: #34d399;
+    }
+
+    .team-logo {
+      width: 36px;
+      height: 36px;
+      object-fit: contain;
+      background: #fff;
+      border-radius: 8px;
+      padding: 2px;
+      flex-shrink: 0;
+    }
+    .team-actions {
+      display: flex;
+      gap: 6px;
+    }
+    @media (max-width: 480px) {
+      .team-row { flex-wrap: wrap; }
+      .team-actions { width: 100%; }
+      .team-actions button { flex: 1; }
+    }
+
+    /* Ecrãs estreitos: só o ícone, para a barra não ocupar três linhas */
+    @media (max-width: 480px) {
+      .btn-text { display: none; }
+    }
+
+    /* Microfone desligado: bem visível */
+    #btnMic.muted {
+      background: rgba(220, 38, 38, 0.9);
+      border-color: #fca5a5;
+    }
+
+    /* Destaques */
+    .highlight-btn {
+      min-width: 112px;
+      padding: 11px 10px;
+      border-radius: 16px;
+      border: 2px solid #fde047;
+      background: rgba(202, 138, 4, 0.85);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 900;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .highlight-btn:active { transform: scale(0.94); }
+    .highlight-btn.busy { background: rgba(220, 38, 38, 0.85); animation: pulseRec 1.5s infinite; }
+    .highlight-btn.unavailable { opacity: 0.5; }
+    .clip-actions { margin-top: 8px; flex-wrap: wrap; }
+    .clip-actions button {
+      flex: 1;
+      min-height: 40px;
+      padding: 0 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.16);
+      background: #0f172a;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .clip-player { width: 100%; max-height: 50dvh; margin-top: 8px; border-radius: 10px; background: #000; }
+    #toast {
+      position: fixed;
+      left: 50%;
+      top: 38%;
+      transform: translateX(-50%);
+      z-index: 80;
+      max-width: 90vw;
+      padding: 10px 16px;
+      border-radius: 12px;
+      background: rgba(2, 6, 23, 0.92);
+      font-size: 13px;
+      font-weight: 800;
+      text-align: center;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    #toast.show { opacity: 1; }
+
+    /* Zoom da câmara */
+    .zoom-bar {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      align-self: center;
+      width: min(360px, 100%);
+      margin-bottom: 8px;
+      padding: 6px 8px;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      pointer-events: auto;
+    }
+    .zoom-bar.open { display: flex; }
+    .hidden-hud .zoom-bar { display: none; }
+    .zoom-bar input[type="range"] {
+      flex: 1;
+      min-width: 0;
+      height: 32px;
+      accent-color: #facc15;
+    }
+    .zoom-bar .icon-circle-btn { flex-shrink: 0; }
+    .zoom-info {
+      font-size: 11px;
+      font-weight: 800;
+      text-align: center;
+      min-width: 46px;
+    }
+
+    /* Lista de equipas */
+    .team-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .team-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #1e293b;
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 12px;
+      padding: 8px;
+    }
+    .team-swatch {
+      width: 8px;
+      align-self: stretch;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+    .team-info {
+      flex: 1;
+      min-width: 0;
+    }
+    .team-info strong {
+      display: block;
+      font-size: 14px;
+    }
+    .team-info span {
+      display: block;
+      font-size: 11px;
+      color: #94a3b8;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .team-row button {
+      min-height: 40px;
+      min-width: 36px;
+      padding: 0 9px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.16);
+      background: #0f172a;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .team-row button.selected {
+      background: #15803d;
+      border-color: #4ade80;
+    }
+    @font-face {
+      font-family: 'SplashName';
+      src: url(data:font/woff;base64,d09GRgABAAAAABLoABAAAAAAHPwAATMzAAAAAAAAAAAAAAAAAAAAAAAAAABHREVGAAAStAAAABYAAAAWABEADEdTVUIAABLMAAAAGgAAABpsjHSFT1MvMgAAAeQAAABVAAAAYIMifbJjbWFwAAACbAAAAE0AAABkAUYCI2N2dCAAAAp0AAAAaAAAAJIcykrMZnBnbQAAArwAAAcIAAAODGIvAX5nYXNwAAASrAAAAAgAAAAIAAAAEGdseWYAAAr4AAAGqwAACJ4pRMjNaGVhZAAAAWwAAAA2AAAANhkLshloaGVhAAABpAAAAB8AAAAkDgoLS2htdHgAAAI8AAAAMAAAADAzagMmbG9jYQAACtwAAAAaAAAAGg3aC6dtYXhwAAABxAAAACAAAAAgATMOkG5hbWUAABGkAAAA9AAAAfwp5kHNcG9zdAAAEpgAAAATAAAAIP+iAK9wcmVwAAAJxAAAALAAAADLlap/CAABAAAAATMz8TcXH18PPPUADwgAAAAAAM0fV/AAAAAA5y/b9QAj/7wFdQZKAAEABgACAAAAAAAAeJxjYGRg4Cj4687AwHqLQZlBjrWUgwEN8AAAWZ4DbAAAAQAAAAwAQAACAAAAAAACABwAQgCNAAAAew4MAAAAAHicY2Bh+ci0h4GVgYF1FqsxAwOjKoRmXsCwnqmMi4OZn5OJmZmJiYmFgYGBkQEJ+PiHujAsYHBkKOEo+OvOwMBxkakRpoYlkE2IgYFBgYERAGEnC8sAAAAEAABmBdoAZATzADEEcgA9BL8AVgSzACcEeQAuAjEAhAQwAEEENQAvA+UAIwPFACx4nFWMsQ1AQAAAjzfAFxYSC1iB0AkFu0ioWITNTvLRuOaSKw7IgQCUBLLkggaIxNQrajoGRmZW/UpLz8jEoj7eXp4e7m7p8eMFBe4VXQAAAHicrVZpd9vGFZ0BQWqxLMnWYjdw3YeMobrEgFZax2FsxlEwohhHTUvLcgs4TQuIlLsvSTd335IuzJ+5Q7Wn7rf8tJ43oFjZsdzTc8oPfHfm3TdvxQAQmiDuZ92caPexWLy7i8a9BxmuB7iaFw9pdD+DF5X/mhWzYjBQB0EYQuQQRm2PhRSmSBNIDSoeJvC0ClWYoKZpeFRbXROpwYqhokitt2pSG9UMPLP/iLCg4BlTDuH3H409zzNFivDwUsi748U1mV4ieEal4xW5YopUQfSzw3y8Lj3n0NeoxVgzGfvDujETQkBDwsd9+BsPxlflWdMddNHoZiFqUb73ThaqMBhlhH4/C7GVB4Q2o3aek63Y5RBX+1k4WRE2Wb/JzI/7GT2k0agkzPezIiAQ6+YZ3WB0owiKPM8DeBEWzABiL4PYZXKIBRPs4jKjy7vl42UxYMbjujjI82GZQ8Z5PskgpyHWjUrzBHVNXYIflUPCjOlnmFEpZlUahGEOWSRouHKjFtPQzhykxEpON6jC53/4RXeAejMkzBoa0Qgytpv1CP7G3azoB+Venqk8zAlb9zLIOOC6TEJJMKMxZ+Kx8Ko2z2rMqVQRhEpLeAcPIQeQBWaaCeY0cbSLZvDYFwfEJ2CryJlSbLto5/V4blGYbtoMp4NzRj85SAvVKTJWEAZ+VFB3pEpuqiu2CLghoABb04KhFqlyu3Jx9hRzXOlnbLz1LKNF7RI6Orsgat1+FgYqzJthgiVtPa+LYbmdYFlDFkRYMm/xAYQlleZY5tVeRlh2/TqnCcuuKPTYF4ORKnHOFDQqCOdUqhKc17v7mfWH2/kVnD1UjxKs6N272e69ajMI8ytYcfur2orz5n5mz583kGWKczE/cvCi1C7x37IXpZDrilCL+pnl8sGP0tGI2O1yM1SQ5TEOKj2beJHbybFkelg2vQLek806pYVWiBW1DWkgbo+llK5ba1pY4XX3M5xXKXWxqFKcVfCLlIp/XrwoxTmxItI05QqsqhSytKuzMT6KgxfzBOvairU4wQVtJcuL2nosP6VtjeUL2vosA23rLC9p22D5aW1nWF7WdpblZ7SdYxlrdVx/NIrd/UxRC/JdfloS6BPK9anyvUqZnFBuTJXvV0rSAkvxqXlClv+oUuU8T+YXaisoTvCitpKl0tZjeUXbGstIW5/lhrZ1lp/VtsHyqrYzLD+n7SzLprZzLFuaOm5gr2kqcLEgoyAL41oqC7R4Zjc1rsW41kzwkibq0SndVGVb8cX+XEbA2X/+uMV2sdHlicNLTVuXa91sM3dZfuFEeU7jXNf0sov8ZS0mnO4nfULGz4yF98X63wX/tm+rtr0u1zjXG5o61DslfghTthO8olsXOgna/40KaQbtBK9q64n1iFrU4ysBXnRnNOqpniopOwj41lXpuC3l2mozwU0NsY4LKoUfwY8czS6IFGdMfDhqKaLOqJ3g1pM0alXnoaHSYzah4Dtl62525FOdgiN/o/5CnvJNO29opJyF2inQME8/rgXfdtVbyTfFUKFuymE/g2/KAHVT8E33tE2piOBvqJ2yHSjMmx1+Y80b56WgZzlR1Z3aMAU3ox6VqH/iVPgbHETEQdSiYji5Sf/jK0/QOa4FEaG+MamF6rQTvDZVYd7pd1SPnXIXb09LyMlUlYbYz1rUUaF73042ieOatAKNCPXozslvl6qJz5r2SbcUj/zrJyIxx+0q+APn6ZSPW7ylFbW4iju4YLJ+sJdn1MlbdlOuxgneeEK7F/Sf0KbPtH2ehdG4GT/P4bbGrXhE1OEZG7VPp6JhWtiME3RdyjyfG1XlSyyotEqdB1RRh1qqPTl/R9t5P0qPTf7Hke79v6aYc+J7rKPaQXhiXsJ8EmdPW3EzPq7Km9qKW3GoJnWZZDMtwR0NsVY99mPBT/hKCzeaCd46ZX9XWyFXV/BKM8EXNV5tJnibq9hV1KKdkSqPq/UlzQONt+MEX9ZjIXbiBH09FpLBXT2WbmdPj6XbucecXpxgnzkM7jOHwVeYw+Cr+kgIYeIEmT7iT6c4Qa6PZLX3QB/Jau8d5klGX2OeQ+8yz6GvM8+hb7DPbpygYJ8MSvbJ4IB9Mhgw5804wZA5DA6Zw+Ahcxh808W1HSf4louL0bddXIy+4+Ji9F0XF6PvubgYfd/FxegHLi5GP9RWdKYN/JFbYStO8F4F34gTvM9Fd6s0TvBjbeWE85MKMuenjiMnnJ9pK16bnvpzt3IWjyrIFr+oINN/qa2cEH5VQSb8uoJM+I224vb0vN+6laP/roJM/30Fmf4HbeWE8McKMuFPFWTCB9qK16fnfehWjv7nCjL9LxVk+l+1lRPC3yrIhFEFmfCRHp9xX7ZoBGPfq3UzFQZhnqcxZg9Ru9J/dPyyTv4NoL4BTXicY/DewXAiKGIjI2Nf5AbGnRwMHAzJBRsZ2J22MtjpybEwaIHYDlzOLMYcyhyi7CxcUAF3Jms2bTYZVrAAt9NeQQZeBk4G1gYGFgZurY0M/E57GRygECSyk4GZgcFlowpjR2DEBoeOCBA/xWWjBoi/g4MBIsDgEim9UR0ktIujgYGRxaEjOQQmAQIOXK5MpmyqbOKsLHxaOxj/t25g6d3IxOCymTWFjcHFBQBdUi2meJxjYCAGMKoyqjJ8ZfjK+vn/Ixbu/4/+HmX98/8ki9r/c3+PMjIyMjJ8YPjA+uD/CTZGFsX/J/4Vs/75f4hNCMJGkr/C5sUi8P/S3+2sz/9fYPMC69/OYASBbGeY29jOMFsAAL6tL9oAAAAAAFEArQE4AZEB/gJfApADFQN0A/UETwAAeJxtVXtsW2cVP+f77v2uHcd2HMe+TZz4ce37XTt+JHHia6dx/GqaxmntZY2WJhvTSKhKWVc1aBsdXRv2yh7SVB7NRlq2aWyIMa2bigZUSIUBEo8y2j/WCgRME0MCgRgaSEjQrlyjayfqOqb7z9U5R/rO+T3OAQJ7G+fFe8Ur4IcQREqhEBLAXUAACe6lCDAGdYRgwOkAP/oFqzeOioSsi8le2ZvVs+6Qu/VTIBrXkFPJTd47ut2oOlGWE+ND6d51fG29e2xoPCrLlNgEakxNdL59SLxy9oODg7H+oOLo5Hw73mM8WUxyt93fp6oJu0U4cfbavwlyAIShxnnhPOuAAfCUOgERFgEgD3VNlT3EbKjVgK5x85MYZS4ie8VmLKvzZkxiZi7DzQiNz5UzqaH+tEjVWPH1v//n4ip++Wnsfuvl2/M6s/h8xVg6M3vbtw9N3I43T31iv3C+UwsIojY0l1A0/y2hiPHPc8YJ443v/9gilSOpmF4dTrdburoGMhbx1i+89Ycjd+l5AALjjXPCpFCFPkjC4e/2R7soTu88Y52ZL7UT3BijCHXfzjNtN8TyzVj7x9Q5/q/uxpKFhYWFki3g9ycDyT4ftXrj6oewyXZuoBERmUnasK6liNYESWZuJjFaklOJ3IAsW6W+ASp2tQcCE1uTxrtG41cU777n2h3H5xMJYv2Wtr1e5cGqbzKge2V7m6oM8vTsJXQvTw2nO5yeHT94xXjzvaNH8W1WLh3/9b29HZ2hV4yHc9ZuE5W5xgXh82wafBA19dbX67EKQHAXUJqtASG5GiKADnWVK1yw9sTdTKIttbUY7eQ8pEhuXeNhxe3WzYzJr8ROKRjEYGj0NnX9sV88dcLmPHnKaHxqfxv2xwq5V62PrzykzVJSG1vZw1R1/Oo3CtE4kqk64uoX30THq6dH8PcVzq/+Dl84ElTSn3ls/+JUhw0IaI0LwjKbhj6IQ7lk7Y+6qICAu1pculqNA+RqJhV5rPs+GitifeF7msKb4yCTKNd4mElNEsyxWkbSOQ8zNHnaoERidCVGHHbHAzuMl75qsz7/tZ/tf4bv3h6LYQC16La88fxqco4IM8X7P7mGtpMsEssZNkkq4etfN/7y87VVxKkCwWi0JM6XNY5Xj3lGD+15YX7K0f7g5R/eCQRSjUtCWUhCBJKglSKJeIQS2qSiqaiCyQcuAqKOdTXFtWb/BWLKSWQS83TKXlkwnZ8ikoNsuMytD6dlryzq9MS4ohB2ZNUwrjxxAE9/6bfYc3LQbu9x9PYG+3y9au5HK/sm22+qPTJ/U7/bCPXhX63JxMSL9z3scPzyuYsNOP45Qo4ndH20z26XmFfWxgjuHs1i9cBgjzY1Zu6GRxqX8Q02DS7oKckEAbK1VrsIbRZwocs0ATrIpoRaOGMyH1FRQUUpbqLJplFV8y1RYFQrNyEzXyg3Lgh2YRJicKzUxpEIDkRCdu08E5yZL8kibsAkLIIg5GoUm6/7dp7hZvp6wizExc10yffRjNl1DSgt0vrCQsmFoIZ9W1zONgvEMMas3rhbYezDU8h+cyivV05nC6Q5laZIXOO/GVXCxIMBJVeIJYjr1Mo2RRHsRFVztvZ8MIgWurT0ztoyS8SEyYiqX3txXDMnjlfIllWLkMs9YNy6LZFAZAOpIl585/Bh3JoJBUznDjQu0H8JPnBBCKot8XsFBKCLQGnOxJ0sAiF5Uvd9bKJI6gslJ0Io0C3brCY5okmO7vXKXR4msbCi8Yye1VXm6WoKq+l1LULKt6SSFKvbFndXKriUM/780KGVy+g/cifivk//rQE0SCqVZ2ztp6uVSuXJtZUdtdfeff/Rp5E8++A/sGttjRBACDd+Sl8W0lCETKv3DkBsUgdLm8v0xpC5UM8Wx5PxOLXKcXfzjsjeDQI2701KaBn2+pptLaNWYWs1afyD3uFYJC+KM9XMwfvO3XWsw7k3tbxnWe3psViJIxK7e2H0QGpQ9nb75mYvPfXZ2UR0i/LH/XrBk3U580s7ZpC5BSqre6bTyTYP4vTcE48eGx3kbdRiYaIYVvvbLeGK07k1m8mNpG2W2uj9B/d9xe/ocLszip+1CaKp5ETjMn2JTUMMUqU4a3pFQELwDhERc6b4dFpHiCi9Pd6uDodFNKUnNS9+U3phhTWZGR6+LsPhtK6PjHAuSXp2hHN8v8g52hZ354KhgH/kO50YiZSn4nHs+GZB49FoeZ2RWD+bVtVx42bUtHIhqv33wBg3FagWyLrGJya4iviTP5nu+x9E4afRAHicddC5SgNhGIXhZ0zcwAuw/LHSIpNEjYpWLqWgiFrYmX0kZkIWwdaLymVYej3CzygJaPcWZ/nOh3VPSpLyJuYUnNg2L3jFhs+CS458FVy2k2wVvOo+SQteE5IPl3Ij78YyPX1Twb6augPBvb6OEFWvMi3BnY6BTEdXcGss96KjFb3nZqb6cmMTwW7MnBqZOFVV1ZNFxUxTqhWTqwZyM22Zbsweqy60VpZa9/6950JuoK0ujStqzly78eDK2YJr0VP5df2/8kfxGC+byOSGwlJPiDu7nuMHcn2ZYfzJrreoPJE6lDpW0dDW0Fza8udV3zLiTNN4nGNgZgCD//MZ1jNgAQA1CQJRAAABAAH//wAPAAEAAAAMAAAAAAAAAAIAAQABAAsAAQAAAAEAAAAKABYAGAABbGF0bgAIAAAAAAAAAAAAAA==) format('woff');
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'SplashBy';
+      src: url(data:font/woff;base64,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) format('woff');
+      font-display: block;
+    }
+    @font-face {
+      font-family: 'SplashSign';
+      src: url(data:font/woff;base64,d09GRk9UVE8AAAukAAsAAAAADaQAAgDEAAAAAAAAAAAAAAAAAAAAAAAAAABDRkYgAAADuAAABy0AAAd1PnukrkdQT1MAAAroAAAAYAAAAHqPWZdVR1NVQgAAC0gAAAAwAAAAMCN+JIxPUy8yAAABbAAAAEwAAABgZ/NntGNtYXAAAANMAAAAVAAAAGwCCgGxaGVhZAAAAQgAAAA2AAAANg/5HXxoaGVhAAABQAAAACQAAAAkB9QEg2htdHgAAAt4AAAALAAAACwQuQJcbWF4cAAAAWQAAAAGAAAABgALUABuYW1lAAABuAAAAZIAAANGTK5de3Bvc3QAAAOgAAAAFwAAACD/rwAyAAEAAAACAMS3tsnFXw889QADA+gAAAAAxtwIRgAAAADnL9Hk//j/CALdAqYAAAADAAIAAAAAAAAAAQAABAP+4AAAAmz/+P8+At0D6AD5AAYAAAAAAAAAAAAAAAsAAFAAAAsAAHicY2BmPM74hYGVgYepiyni/1sGbxDNEM4Yx2DE8IGBgYGBjQEOGBmQQKh3uB8DA4MCQwnTh/8cDCdYmBkVYGoYJzDZguVYAPwjDWt4nJ3Ry1ITYRAF4C+AWm58AFf/UqvMhJuWyE4ECoRoCajlboAhmUogqWQi8Jo8h0/gyppm8LZw4Wbm9N+nT3efxgNfzGstPKR1Q4NbHrduGjznUetbg+fttr43eMHq3JsG31PNXTX4frxvGBm7NlHq6askyxYteuHZT7wmOTMykRwqfJZsR1UhKVypFC5MlUbxT45dS17LJLtyJwZGLk0NlJLchdPIZfaD1Y38LbNmPAmtWqnQlxs6k4ziezfFzFRhEh17JkZmxqaehuKhvjJylzH9QGrievKhQh71p6FUz1PEjpV+bLbtyIFDyVbMUruzp3TSbFtz2tqSFFEd1x5Wxl7p6KjM9GTRvacTLtY6Ux3DP5Tql7t+bVve6Qbas2PDpq4DmzJVuP3rHvXMlVxpaCprnLm7zoZ+8GqfPij0zAzlJpZlcdsV64689UnX+j+q2/bDqdLMuZ3oebvB/9R8bK5WNjf+fZr3Dv56qRUrJ8H9KlmKXGbVmnXncgNFcM5k0eG4qc8sWfXScys/AA86hFAAAHicXcyxCYNgAAXhT38HkOAATpM6pQtYBIJYZJYgkj3SZKFM8QTTiNccXHGoUdApqt2NARetota7uhndTWbPhEN7/Ft++eaTd9YsWfLaTyc2sQYXrHicY2BmYPj/iYHh/y4GIwYsAABinwPgAHicdZJrUFN3GsbPAU6MOTQdwWzhnOaco7ZFqyBVx10ZV6dStd6gLdh1dFUCHJI0kEBOQgwQCLmQ20lO7glCuENDwQvei+OtKmpd2rpWN9Pu2I5rO7vbafcybf/BMzu7g/tpP+yX98vzPs877zM/GMrKgGAYxivpfduNWrpUodHqmcI9dK1S37BDJ6tX1szLK9I4lH4RTksz0kRm+oUsU3bGquxMK8/ONc2VIE/3PX/nRWQq52nDomdxkAD6G7wQ/sWaouLitaWaRqNWKVfoqDXFxetXzc8NVJ1GS1XS+6j5kxR9REerGaVGzVDVRmpLEbVTVqPSGBiVkpKpa6mdRXuKqDKNQVajUlLLNWqqmlbI6usoTd2zCD1DaxlKrtXoG5kVRVSlQslQBo1WRSkZSkvX0zKGrqX06lpaS+kUNLV9b0UltU2j1lG7lTW0mqGpwkKKYmiaUuh0jSWrV+v08iKNVr66TqPWMavr/7vErJ73FW4rL6ss3L2jdGtZxdYi3RHdsz9qaZ1MWc8U/f8G/0eBxPMNvQOdgLPghTAJ98Gn4KcZUIYgIzuDyijIWJPO+UmSXNBQ90bZPryi69YplhyKfv+g/6jw5PjYxDQ2aRipk9cbNXJi7fZ6PqsQKxupup168sWZM8RaoJaUbqg+UEdc4qbA0hv4YNigJ1Fw62fJ4AKT1WJ3uISHSq0OE270DPcnLoB3T4IlJCg4FU6cx+MRt32UPHcV8Teb2Xa8RtVadYA8XGNua5dbGX1J5+FSfjbPbXfb7Vh9rGE8cjb5Lcgh0Gmw0eMJYlFboL1Nb9HJCV66HglPHv04hAXtAZu5tO7w64S9CUne5dgwHvTbrc1HfqUtJnUlpr0PkzOgA/kCLPKx3XiQ67K2WWk1LyDRZvC8AU33gsWSdwocrk680x7tGQhO9n1GouP/DE0cxSJ2f6dxj6qUFxO+KBtiOWHskq87gAW7OGvbbzS7CgiVAUl8ziWCWMgesHRsrKreSdg0yNhHIV8UDwes5lY5v1zGF5O/H7sLHMiFT84Mx/GQ39LeQPOrZDxO/mHsDvAhJ29eG4/hIb+tQ2+pbqRIVL/G0XIEM3HtUSPx4cBn5+5dEaIAYc+kfUn4QSq98nHmXH66UfJpxSS/gDjsDoy8qdxoPWTar87feKBq+0ZMzRniKuLhBaTjuLNnGLs6dPlkkjg2eiw2G0SD6VpKhD55AF54gPLl4NGXaOueLq0Oaw6YE+3ETPLSxO2LQnSy9WuQSKFx3tAMbFfA1U9QCNoGFUA7oT1QGVQOvQa9DcHQXgidxywLeg4ags5C16H70BM4Cx6Gx+DLfIF4mQheIc2kpGJQyAtm099PHjPA4NVU5lzTHCRpkiksFTiPsQgP7W6trSQrqpVbt2CMryUiJ76aQlqnHYPj2Dcz1/8c63W7+ohdfER+EBkRNFIIv66G0azC3/TW7kRcAwl3FL91ru/aLPn5zOi54b8Of5d3wzft87HvcyH/yIiQXyO4CyJgnSMeTQ4OxPP9MdbLdQvFr0pBxjLpClGuH9xeIsqtWi4V8+XtqfTMFfjxHzOXSMWdy0W5zpdFuT++LM11rpSKV0lfEeX6X5LmKpZKc/2vSMUFUgX/2j6+hubzhAWi+Ez8GhuInsmf5T7quT0pfElUKIXBlr+Apfcz083gK8nF5on3GGVbQzWx4S1f1Bv1BvLDU/4BDgvYgrbOkqpnCMf9MT/nzY8nA94QHgt2GuXlfLyCV5ByV4MKbHJOsx+M8FmBi0CJOPqj7l78/HB44jR5+VRfIp4QHr888fPvsFKZ5JCpQltJvNWobKjGtY2hboY8CTaETiC3Ho33juL9cf17pJivEVPtqfQuAwzwVOZSkWpA0Tf46dn73xHilt65Xx7ljwfBipiA2FBz89/ZCz3Z6LQohZ7g/F6W8/q8Ib8/O/sGy0W8rJf1elku+7k5aHF6s+ROLiSap2Il1AH9AP0E58Hr4c3wflgJqyXGpNvXOeTmXH4XZ+9yOB3ORp3L3WQMMcGOIeXkeF6A8/mGEkL0Gwk3jjTs36+14GZrrOdEbCo8RX4AchH/QGgihoWcfotu2XZDA+FWI/GhE8PdeJQ1W/T6180HSfNB428PYU2R1p7eRHjqJtETDQVuTwlR8K+/S7wjyKHNqhYT3t46OtDdmxr9kWS7Ix4/fppFuAjr7SGnkgi/WHAarD/SaXW22fJtDqvT6nC4ulxdLg2/KM9tsXucOCPw2DxWN2G2uT0tJqery2HrEg4LPhQMCt7ltR5PPYauM90ED8+j909duPcAW9ciWfLGr1earayvlZgF/Qh7tIcN4R8fq3+bFM/t+EEytKCzy2xrtwh18hZrB262RXoH4zf675FoDtj0+HrK9Bjllwmqq5F7AjDi85x+RHrDFXbGvdadH55CvwS9qRyw6ck//nQpZfgWzQElX6P/Af0KL9IAAAB4nC2KLQ6AIABGH4KOER3ZZCIZPYAzGb2AcyadgVm8s5mKgxG+n+09BGBwjMhpXlbs/voLe23PjUUBxEiyxHn4G51ejqLKqxG02VR09DiGQmuaTGUMySv9ITAx/MKUEckAAQAAAAoALAAuAANERkxUABRjeXJsAB5sYXRuAB4ABAAAAAD//wAAAAAAAAAAAAABGAAAAVQAWQJEADwA8ABRAPAAVwJsAFEBzABRAhwAJQG4//gA3AAAAUAAYA==) format('woff');
+      font-display: block;
+    }
+
+    /* Página de carregamento: vídeo de fundo; fecha quando o vídeo termina
+       (ou, no máximo, ao fim de 8 s, mesmo que o resto falhe) */
+    #splash {
+      position: fixed;
+      inset: 0;
+      z-index: 10000;
+      background: #090d16;
+      overflow: hidden;
+      animation: splashOut 0.5s ease 8s forwards;
+    }
+    #splash.hide {
+      animation: splashHide 0.35s ease forwards;
+    }
+    #splash video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    /* Sombras em cima e em baixo para o texto se ler sobre o vídeo */
+    #splash::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to bottom, rgba(9, 13, 22, 0.8), rgba(9, 13, 22, 0) 26%,
+        rgba(9, 13, 22, 0) 72%, rgba(9, 13, 22, 0.85));
+    }
+    #splash .splash-head {
+      position: absolute;
+      z-index: 1;
+      top: calc(20px + env(safe-area-inset-top, 0px));
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 14px;
+      white-space: nowrap;
+    }
+    #splash img {
+      width: clamp(56px, 17vmin, 84px);
+      height: clamp(56px, 17vmin, 84px);
+      border-radius: 50%;
+      box-shadow: 0 0 0 3px #1d4ed8, 0 6px 18px rgba(0, 0, 0, 0.55);
+    }
+    #splash .splash-name {
+      font: 700 clamp(24px, 8vmin, 38px) 'SplashName', 'Comic Sans MS', cursive;
+      color: #fff;
+      letter-spacing: 0.5px;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
+    }
+    #splash .splash-sign {
+      position: absolute;
+      z-index: 1;
+      left: 16px;
+      right: 16px;
+      bottom: calc(26px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      justify-content: center;
+      align-items: baseline;
+      gap: 8px;
+      white-space: nowrap;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+    }
+    #splash .splash-by {
+      font: 500 9px 'SplashBy', sans-serif;
+      text-transform: uppercase;
+      letter-spacing: 3px;
+      color: #e2e8f0;
+    }
+    #splash .splash-author {
+      font: 21px 'SplashSign', cursive;
+      color: #facc15;
+    }
+    @keyframes splashHide {
+      to { opacity: 0; visibility: hidden; }
+    }
+    @keyframes splashOut {
+      to { opacity: 0; visibility: hidden; }
+    }
+  </style>
+</head>
+<body>
+  <div id="splash">
+    <video id="splashVideo" muted autoplay playsinline preload="auto" aria-hidden="true" disablepictureinpicture></video>
+    <div class="splash-head">
+      <img src="./icon-round-512.png" alt="" />
+      <div class="splash-name">AndebolCast</div>
+    </div>
+    <div class="splash-sign"><span class="splash-by">Design by</span><span class="splash-author">Filipe Pimentel</span></div>
+  </div>
+  <script>
+    (() => {
+      const splash = document.getElementById('splash');
+      const clip = document.getElementById('splashVideo');
+      const close = () => { splash.classList.add('hide'); };
+      // Se o vídeo não puder arrancar, a página fecha ao fim de 2,5 s
+      const fallback = setTimeout(close, 2500);
+      clip.addEventListener('playing', () => clearTimeout(fallback), { once: true });
+      clip.addEventListener('ended', close);
+      splash.addEventListener('click', close);
+      clip.addEventListener('error', () => setTimeout(close, 2000));
+      // Depois de fechada, liberta o vídeo
+      splash.addEventListener('animationend', () => { clip.pause(); splash.remove(); });
+      clip.muted = true;
+      // Uma versão do vídeo para o telemóvel ao alto e outra para ao baixo
+      clip.src = innerWidth > innerHeight ? './splash-h.mp4' : './splash.mp4';
+      clip.play().catch(() => {});
+    })();
+  </script>
+
+  <div id="app">
+    <video id="cameraFeed" playsinline muted autoplay></video>
+    <canvas id="broadcastCanvas"></canvas>
+
+    <!-- HUD Layer (Buttons invisible in final recording) -->
+    <div class="hud-layer" id="hudLayer">
+      <!-- Top Row -->
+      <div class="hud-top">
+        <div class="top-left-group hud-hideable">
+          <button class="glass-btn rec-btn" id="btnRec" onclick="toggleRecording()">
+            <span class="rec-dot"></span>
+            <span id="recLabel">GRAVAR</span>
+          </button>
+          <button class="glass-btn" id="btnMic" onclick="toggleMic()" title="Desligar microfone" aria-pressed="false" style="display:none;">🎤</button>
+          <button class="glass-btn" id="btnZoom" onclick="toggleZoomBar()" title="Zoom" style="display:none;">🔍 <span id="zoomLabel">1.0×</span></button>
+          <button class="glass-btn" id="btnClips" onclick="openClips()" title="Destaques" style="display:none;"></button>
+        </div>
+
+        <div class="top-right-group hud-hideable">
+          <button class="glass-btn" id="btnRemoteQuick" onclick="openRemoteModal()">📱 Comando</button>
+          <button class="glass-btn" onclick="cyclePeriod()" id="btnPeriod">1ª PARTE</button>
+          <button class="glass-btn" onclick="openTeams()" title="Equipas">👥<span class="btn-text">Equipas</span></button>
+          <button class="glass-btn" onclick="openSettings()" title="Opções">⚙️<span class="btn-text">Opções</span></button>
+        </div>
+      </div>
+
+      <!-- Bottom Row (Thumb Shortcuts) -->
+      <div style="display:flex;flex-direction:column;">
+      <div class="zoom-bar" id="zoomBar">
+        <button class="icon-circle-btn" onclick="stepZoom(-1)" title="Afastar">−</button>
+        <input type="range" id="zoomSlider" min="0" max="1000" step="1" value="0" aria-label="Zoom" oninput="setZoom(sliderToZoom(this.value / 1000), true)" />
+        <button class="icon-circle-btn" onclick="stepZoom(1)" title="Aproximar">+</button>
+        <div class="zoom-info">
+          <div id="zoomType"></div>
+          <button class="glass-btn" style="padding:4px 8px;font-size:11px;" onclick="setZoom(zoom.base)">1×</button>
+        </div>
+      </div>
+      <div class="hud-bottom">
+        <!-- Home Team Pad -->
+        <div class="team-pad left hud-hideable">
+          <div class="penalties-hud-list" id="homePenHud"></div>
+          <button class="two-min-btn" onclick="addPenalty('home')">⏱ +2 MIN</button>
+          <div class="score-controls-row">
+            <button class="goal-plus-btn" onclick="changeScore('home', 1)">
+              <span class="big">+1</span>
+              <span class="sub" id="hudHomeName">CASFM</span>
+            </button>
+            <button class="goal-minus-btn" onclick="changeScore('home', -1)">-1</button>
+          </div>
+        </div>
+
+        <!-- Center Clock & Eye Toggle -->
+        <div class="center-pad">
+          <button class="highlight-btn hud-hideable" id="btnHighlight" onclick="addHighlight()">⭐ DESTAQUE</button>
+          <button class="clock-toggle-btn hud-hideable" id="btnClock" onclick="toggleClock()">▶ INICIAR</button>
+          <div class="mini-row">
+            <button class="icon-circle-btn hud-hideable" onclick="resetClockPrompt()" title="Reiniciar Tempo">↺</button>
+            <button class="icon-circle-btn" id="btnToggleHud" onclick="toggleHudVisibility()" title="Mostrar/Ocultar Atalhos">👁️</button>
+          </div>
+        </div>
+
+        <!-- Away Team Pad -->
+        <div class="team-pad right hud-hideable">
+          <div class="penalties-hud-list" id="awayPenHud"></div>
+          <button class="two-min-btn" onclick="addPenalty('away')">⏱ +2 MIN</button>
+          <div class="score-controls-row">
+            <button class="goal-minus-btn" onclick="changeScore('away', -1)">-1</button>
+            <button class="goal-plus-btn" onclick="changeScore('away', 1)">
+              <span class="big">+1</span>
+              <span class="sub" id="hudAwayName">FORA</span>
+            </button>
+          </div>
+        </div>
+      </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DEDICATED REMOTE CONTROLLER VIEW (When this phone is controlling the camera phone) -->
+  <div id="remoteConsole">
+    <div class="remote-header">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <img src="./icon-192.png" alt="AndebolCast" style="width:28px;height:28px;border-radius:6px;background:#fff;" />
+        <strong style="font-size:15px;">Comando Remoto</strong>
+      </div>
+      <div class="remote-status-badge" id="remoteConnBadge">● Ligado à Câmara</div>
+    </div>
+
+    <div class="remote-scoreboard">
+      <div class="remote-team-box">
+        <div class="r-name" id="remHomeName" style="color:#60a5fa;">CASFM</div>
+        <div class="r-score" id="remHomeScore">0</div>
+        <div id="remHomePens" style="font-size:11px;color:#facc15;font-weight:800;min-height:14px;"></div>
+      </div>
+      <div class="remote-clock-box">
+        <div class="r-period" id="remPeriod">1ª PARTE</div>
+        <div class="r-time" id="remClock">00:00</div>
+        <button class="remote-action-btn" style="padding:6px 10px;font-size:11px;" onclick="sendRemoteCommand('cyclePeriod')">Parte ↻</button>
+      </div>
+      <div class="remote-team-box">
+        <div class="r-name" id="remAwayName" style="color:#f87171;">FORA</div>
+        <div class="r-score" id="remAwayScore">0</div>
+        <div id="remAwayPens" style="font-size:11px;color:#facc15;font-weight:800;min-height:14px;"></div>
+      </div>
+    </div>
+
+    <div class="remote-pads">
+      <!-- Home Remote Column -->
+      <div class="remote-col">
+        <button class="remote-goal-btn" id="remHomePlus" style="background:#1d4ed8;" onclick="sendRemoteCommand('goal', {team:'home', delta:1})">
+          <span>+1 GOLO</span>
+          <span style="font-size:12px;opacity:0.85;" id="remHomeSub">CASFM</span>
+        </button>
+        <div class="remote-sub-row">
+          <button class="remote-action-btn" onclick="sendRemoteCommand('goal', {team:'home', delta:-1})">-1 Golo</button>
+          <button class="remote-action-btn pen" onclick="sendRemoteCommand('penalty', {team:'home'})">⏱ +2 Min</button>
+        </div>
+      </div>
+
+      <!-- Away Remote Column -->
+      <div class="remote-col">
+        <button class="remote-goal-btn" id="remAwayPlus" style="background:#dc2626;" onclick="sendRemoteCommand('goal', {team:'away', delta:1})">
+          <span>+1 GOLO</span>
+          <span style="font-size:12px;opacity:0.85;" id="remAwaySub">FORA</span>
+        </button>
+        <div class="remote-sub-row">
+          <button class="remote-action-btn" onclick="sendRemoteCommand('goal', {team:'away', delta:-1})">-1 Golo</button>
+          <button class="remote-action-btn pen" onclick="sendRemoteCommand('penalty', {team:'away'})">⏱ +2 Min</button>
+        </div>
+      </div>
+    </div>
+
+    <button class="remote-action-btn pen" id="remHighlightBtn" style="margin-bottom:8px;font-size:15px;" onclick="sendRemoteCommand('highlight')">⭐ Destaque</button>
+
+    <div class="remote-footer-bar">
+      <button class="remote-action-btn" id="remClockBtn" style="background:#16a34a;border-color:transparent;" onclick="sendRemoteCommand('toggleClock')">▶ Iniciar Tempo</button>
+      <button class="remote-action-btn" id="remRecBtn" style="background:#991b1b;border-color:transparent;" onclick="sendRemoteCommand('toggleRecording')">⏺ Gravar</button>
+      <button class="remote-action-btn" onclick="exitRemoteMode()">Sair Comando</button>
+    </div>
+  </div>
+
+  <!-- Remote Control Pairing Modal -->
+  <div class="modal-backdrop" id="remoteModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>📱 Controlo por Outro Telemóvel</h2>
+        <button class="close-modal" onclick="closeRemoteModal()">✕</button>
+      </div>
+
+      <div class="remote-box-card">
+        <label>Este telemóvel é a CÂMARA (Anfitrião)</label>
+        <div style="font-size:12px;color:#cbd5e1;margin-top:4px;">Partilha este código ou lê o QR Code no outro telemóvel para controlar os botões à distância:</div>
+        <div class="code-display" id="hostCodeDisplay">A GERAR...</div>
+        <div id="qrContainer"></div>
+        <div class="conn-pill" id="hostConnStatus">A aguardar ligação de outro telemóvel...</div>
+      </div>
+
+      <div class="remote-box-card">
+        <label>Este telemóvel vai ser o COMANDO</label>
+        <div style="font-size:12px;color:#cbd5e1;margin-top:4px;margin-bottom:8px;">Introduz o código de 6 letras do telemóvel que está a gravar:</div>
+        <div style="display:flex;gap:8px;">
+          <input type="text" id="inpJoinCode" maxlength="6" placeholder="EX: A7K9M2" style="text-transform:uppercase;letter-spacing:2px;" />
+          <button class="primary-btn" style="width:auto;margin-top:0;padding:0 16px;" onclick="connectAsRemote()">Ligar</button>
+        </div>
+        <div class="conn-pill" id="clientConnStatus"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2><img src="./icon-192.png" alt="AndebolCast" style="width:28px;height:28px;border-radius:6px;background:#fff;" /> Configuração do Jogo</h2>
+        <button class="close-modal" onclick="closeSettings()">✕</button>
+      </div>
+
+      <div id="installBanner">
+        <div style="font-size:12px;font-weight:700;">📲 Instalar AndebolCast no Telemóvel</div>
+        <button class="glass-btn" style="background:#facc15;color:#090d16;padding:6px 10px;" onclick="triggerPwaInstall()">Instalar</button>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Equipa Casa (Máx. 10)</label>
+          <input type="text" id="inpHomeName" maxlength="10" value="CASFM" />
+        </div>
+        <div class="form-group">
+          <label>Cor Casa</label>
+          <input type="color" id="inpHomeColor" value="#1d4ed8" />
+        </div>
+
+        <div class="form-group">
+          <label>Equipa Visitante (Máx. 10)</label>
+          <input type="text" id="inpAwayName" maxlength="10" value="FORA" />
+        </div>
+        <div class="form-group">
+          <label>Cor Visitante</label>
+          <input type="color" id="inpAwayColor" value="#dc2626" />
+        </div>
+
+        <div class="form-group">
+          <label>Minutos Iniciais</label>
+          <input type="number" id="inpStartMin" min="0" max="90" value="0" />
+        </div>
+        <div class="form-group">
+          <label>Segundos Iniciais</label>
+          <input type="number" id="inpStartSec" min="0" max="59" value="0" />
+        </div>
+
+        <div class="form-group">
+          <label>Posição Marcador</label>
+          <select id="inpPos">
+            <option value="top-left">Canto Superior Esquerdo</option>
+            <option value="top-center">Topo Centro</option>
+            <option value="top-right">Canto Superior Direito</option>
+            <option value="bottom-left">Inferior Esquerdo</option>
+            <option value="bottom-center">Inferior Centro</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Proporção Gravação</label>
+          <select id="inpAspect">
+            <option value="auto">Automático (Ecrã Telemóvel)</option>
+            <option value="16:9">16:9 Horizontal (HD)</option>
+            <option value="9:16">9:16 Vertical (Stories)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>Qualidade do Vídeo</label>
+          <select id="inpQuality">
+            <option value="720">720p (HD)</option>
+            <option value="1080">1080p (Full HD)</option>
+          </select>
+        </div>
+        <div class="form-group" id="lensGroup" style="display:none;">
+          <label>Lente</label>
+          <select id="inpLens"></select>
+        </div>
+        <div class="form-group full">
+          <div class="conn-pill" id="cameraInfo"></div>
+        </div>
+
+        <div class="form-group full">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:#e2e8f0;">
+            <input type="checkbox" id="inpShowCrest" checked style="width:18px;height:18px;" />
+            Mostrar logótipo AndebolCast no marcador do vídeo
+          </label>
+        </div>
+
+        <div class="form-group full">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:#e2e8f0;">
+            <input type="checkbox" id="inpHighlights" checked style="width:18px;height:18px;" />
+            Botão Destaque (15 s antes e 15 s depois)
+          </label>
+        </div>
+      </div>
+
+      <button class="primary-btn" onclick="applySettings()">Guardar e Aplicar</button>
+      <button class="secondary-btn" onclick="resetMatchPrompt()">Novo Jogo (Zerar Tudo)</button>
+    </div>
+  </div>
+
+  <!-- Teams Modal -->
+  <div class="modal-backdrop" id="teamsModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>👥 Equipas</h2>
+        <button class="close-modal" onclick="closeTeams()">✕</button>
+      </div>
+
+      <div class="team-list" id="teamList"></div>
+
+      <div class="remote-box-card" style="margin:14px 0 0;">
+        <label id="teamFormTitle">Nova equipa</label>
+        <div class="form-grid" style="margin:8px 0 0;">
+          <div class="form-group">
+            <label>Sigla (Máx. 10)</label>
+            <input type="text" id="inpTeamCode" maxlength="10" placeholder="EX: CASFM" style="text-transform:uppercase;background:#0f172a;" />
+          </div>
+          <div class="form-group">
+            <label>Cor</label>
+            <input type="color" id="inpTeamColor" value="#1d4ed8" />
+          </div>
+          <div class="form-group full">
+            <label>Nome (opcional)</label>
+            <input type="text" id="inpTeamName" maxlength="40" placeholder="Nome completo ou escalão" style="background:#0f172a;" />
+          </div>
+          <div class="form-group full">
+            <label>Logótipo (opcional)</label>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <img class="team-logo" id="teamLogoPreview" alt="Logótipo da equipa" style="display:none;" />
+              <input type="file" id="inpTeamLogo" accept="image/*" onchange="pickTeamLogo(this)" style="flex:1;min-width:0;color:#cbd5e1;font-size:12px;" />
+            </div>
+            <button class="secondary-btn" id="btnRemoveLogo" onclick="removeTeamLogo()" style="display:none;">Remover logótipo</button>
+          </div>
+        </div>
+        <div class="conn-pill" id="teamFormStatus" style="color:#fca5a5;"></div>
+        <button class="primary-btn" id="btnSaveTeam" onclick="saveTeam()">Adicionar equipa</button>
+        <button class="secondary-btn" id="btnCancelTeam" onclick="clearTeamForm()" style="display:none;">Cancelar edição</button>
+      </div>
+
+      <div class="remote-box-card" style="margin:12px 0 0;">
+        <label>Passar a lista para outro telemóvel</label>
+        <div style="display:flex;gap:8px;">
+          <button class="secondary-btn" onclick="exportTeams()">⬆️ Exportar</button>
+          <button class="secondary-btn" onclick="document.getElementById('inpImportTeams').click()">⬇️ Importar</button>
+        </div>
+        <input type="file" id="inpImportTeams" accept=".json,application/json" onchange="importTeams(this)" style="display:none;" />
+        <div class="conn-pill" id="teamFileStatus"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Destaques -->
+  <div class="modal-backdrop" id="clipsModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>⭐ Destaques</h2>
+        <button class="close-modal" onclick="closeClips()">✕</button>
+      </div>
+      <div id="clipList"></div>
+    </div>
+  </div>
+  <div id="toast" role="status"></div>
+
+  <!-- Confirmação (não usa confirm(), que pararia a imagem da gravação) -->
+  <div class="modal-backdrop" id="confirmModal" style="z-index:70;">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="confirmTitle"></h2>
+      </div>
+      <div id="confirmText" style="font-size:14px;color:#cbd5e1;"></div>
+      <button class="primary-btn" id="confirmOk" style="background:#dc2626;" onclick="closeConfirm(true)"></button>
+      <button class="secondary-btn" onclick="closeConfirm(false)">Cancelar</button>
+    </div>
+  </div>
+
+  <!-- Export / Download Modal -->
+  <div class="modal-backdrop" id="exportModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>🎬 Gravação Concluída</h2>
+        <button class="close-modal" onclick="closeExport()">✕</button>
+      </div>
+      <video id="previewVideo" controls playsinline></video>
+      <div class="conn-pill" id="exportFileName" style="word-break:break-word;"></div>
+      <a id="downloadLink" download="andebolcast-jogo.webm">
+        <button class="primary-btn">⬇️ Guardar Vídeo na Galeria / Ficheiros</button>
+      </a>
+      <button class="secondary-btn" onclick="closeExport()">Voltar à Câmara</button>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <script>
+    // Verdadeiro quando a aplicação corre instalada como APK (Capacitor)
+    const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+
+    // Register Service Worker for PWA (no APK os ficheiros já estão no telemóvel)
+    if (!NATIVE && 'serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    let deferredPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      document.getElementById('installBanner').style.display = 'flex';
+    });
+
+    async function triggerPwaInstall() {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      document.getElementById('installBanner').style.display = 'none';
+    }
+
+    let wakeLock = null;
+    async function requestWakeLock() {
+      try {
+        if ('wakeLock' in navigator && (!wakeLock || wakeLock.released)) {
+          wakeLock = await navigator.wakeLock.request('screen');
+        }
+      } catch (e) {}
+    }
+
+    const clubCrest = new Image();
+    clubCrest.src = './icon-192.png';
+
+    const state = {
+      homeName: 'CASFM',
+      awayName: 'FORA',
+      homeColor: '#1d4ed8',
+      awayColor: '#dc2626',
+      homeLogo: '',
+      awayLogo: '',
+      homeScore: 0,
+      awayScore: 0,
+      periodIndex: 0,
+      periods: ['1ª PARTE', '2ª PARTE', 'PROL. 1', 'PROL. 2'],
+      elapsedSeconds: 0,
+      clockRunning: false,
+      homePenalties: [],
+      awayPenalties: [],
+      overlayPos: 'top-left',
+      aspectMode: 'auto',
+      showCrest: true,
+      lensId: '', // lente traseira escolhida; '' = automática
+      quality: '720',
+      zoom: 0, // 0 = zoom predefinido da câmara
+      highlightsOn: true,
+      hasCamera: false,
+      isRecording: false,
+      recSeconds: 0
+    };
+
+    // Estado do jogo guardado no telemóvel (sobrevive a recarregar a página)
+    const STORAGE_KEY = 'casfm-handballcast-match';
+    const SAVED_KEYS = [
+      'homeName', 'awayName', 'homeColor', 'awayColor', 'homeLogo', 'awayLogo', 'homeScore', 'awayScore',
+      'periodIndex', 'elapsedSeconds', 'homePenalties', 'awayPenalties',
+      'overlayPos', 'aspectMode', 'showCrest', 'lensId', 'quality', 'highlightsOn'
+    ];
+
+    function saveState() {
+      try {
+        const data = {};
+        SAVED_KEYS.forEach(k => { data[k] = state[k]; });
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      } catch (e) {}
+    }
+
+    function loadState() {
+      try {
+        const data = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        if (!data) return;
+        SAVED_KEYS.forEach(k => {
+          const sameType = Array.isArray(state[k])
+            ? Array.isArray(data[k])
+            : typeof data[k] === typeof state[k];
+          if (sameType) state[k] = data[k];
+        });
+        if (!state.periods[state.periodIndex]) state.periodIndex = 0;
+      } catch (e) {}
+    }
+
+    const video = document.getElementById('cameraFeed');
+    const canvas = document.getElementById('broadcastCanvas');
+    const ctx = canvas.getContext('2d', { alpha: false });
+
+    let mediaStream = null;
+    let mediaRecorder = null;
+    let recordedChunks = [];
+
+    // PeerJS Remote Control State
+    let peer = null;
+    let hostRoomCode = '';
+    let hostConnections = [];
+    let remoteConn = null;
+    let isRemoteMode = false;
+
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 6; i++) {
+        code += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+      return code;
+    }
+
+    function initHostPeer() {
+      if (peer || typeof Peer === 'undefined') return;
+      hostRoomCode = generateRoomCode();
+      const peerId = 'casfm-hc-' + hostRoomCode;
+      peer = new Peer(peerId);
+
+      peer.on('open', () => {
+        document.getElementById('hostCodeDisplay').textContent = hostRoomCode;
+        const joinUrl = `${window.location.origin}${window.location.pathname}?remote=${hostRoomCode}`;
+        const qrEl = document.getElementById('qrContainer');
+        qrEl.innerHTML = '';
+        if (NATIVE) {
+          qrEl.textContent = 'No outro telemóvel, abre a AndebolCast, toca em Comando e escreve este código.';
+          qrEl.style.cssText = 'color:#090d16;font-size:13px;font-weight:700;text-align:center;';
+        } else if (typeof QRCode !== 'undefined') {
+          new QRCode(qrEl, {
+            text: joinUrl,
+            width: 148,
+            height: 148,
+            colorDark: '#090d16',
+            colorLight: '#ffffff'
+          });
+        }
+      });
+
+      peer.on('connection', (conn) => {
+        hostConnections.push(conn);
+        updateHostConnectionStatus();
+        conn.on('open', () => {
+          broadcastStateToRemotes();
+        });
+        conn.on('data', (msg) => {
+          handleRemoteCommandOnHost(msg);
+        });
+        conn.on('close', () => {
+          hostConnections = hostConnections.filter(c => c !== conn);
+          updateHostConnectionStatus();
+        });
+      });
+
+      peer.on('error', (err) => {
+        console.warn('PeerJS info:', err);
+      });
+    }
+
+    function updateHostConnectionStatus() {
+      const el = document.getElementById('hostConnStatus');
+      const btn = document.getElementById('btnRemoteQuick');
+      if (hostConnections.length > 0) {
+        el.textContent = `✅ ${hostConnections.length} telemóvel(eis) ligado(s) como comando`;
+        el.classList.add('ok');
+        btn.classList.add('remote-active');
+        btn.textContent = `📱 Comando (${hostConnections.length})`;
+      } else {
+        el.textContent = 'A aguardar ligação de outro telemóvel...';
+        el.classList.remove('ok');
+        btn.classList.remove('remote-active');
+        btn.textContent = '📱 Comando';
+      }
+    }
+
+    function getPublicStateSnapshot() {
+      return {
+        homeName: state.homeName,
+        awayName: state.awayName,
+        homeColor: state.homeColor,
+        awayColor: state.awayColor,
+        homeScore: state.homeScore,
+        awayScore: state.awayScore,
+        periodLabel: state.periods[state.periodIndex],
+        elapsedSeconds: state.elapsedSeconds,
+        clockRunning: state.clockRunning,
+        homePenalties: state.homePenalties,
+        awayPenalties: state.awayPenalties,
+        isRecording: state.isRecording,
+        highlightReady: !!hlBuffer,
+        highlightPending: !!hlPending
+      };
+    }
+
+    // Chamada após cada alteração do jogo
+    function commitState() {
+      saveState();
+      broadcastStateToRemotes();
+    }
+
+    function broadcastStateToRemotes() {
+      const snap = getPublicStateSnapshot();
+      hostConnections.forEach(conn => {
+        if (conn.open) {
+          conn.send({ type: 'state', payload: snap });
+        }
+      });
+    }
+
+    function handleRemoteCommandOnHost(msg) {
+      if (!msg || !msg.action) return;
+      const p = msg.payload || {};
+      switch (msg.action) {
+        case 'goal':
+          changeScore(p.team, p.delta, true);
+          break;
+        case 'penalty':
+          addPenalty(p.team, true);
+          break;
+        case 'toggleClock':
+          toggleClock(true);
+          break;
+        case 'cyclePeriod':
+          cyclePeriod(true);
+          break;
+        case 'toggleRecording':
+          toggleRecording(true);
+          break;
+        case 'highlight':
+          addHighlight(true);
+          break;
+      }
+      broadcastStateToRemotes();
+    }
+
+    function connectAsRemote(codeOverride) {
+      const raw = (codeOverride || document.getElementById('inpJoinCode').value || '').trim().toUpperCase();
+      if (raw.length < 4) return;
+      const statusEl = document.getElementById('clientConnStatus');
+      statusEl.textContent = 'A ligar à câmara ' + raw + '...';
+      statusEl.classList.remove('ok');
+
+      if (!peer && typeof Peer !== 'undefined') {
+        peer = new Peer();
+      }
+      if (!peer) return;
+
+      const targetId = 'casfm-hc-' + raw;
+      const conn = peer.connect(targetId, { reliable: true });
+      remoteConn = conn;
+
+      conn.on('open', () => {
+        statusEl.textContent = '✅ Ligado! A abrir consola de comando...';
+        statusEl.classList.add('ok');
+        setTimeout(() => {
+          closeRemoteModal();
+          enterRemoteMode();
+        }, 350);
+      });
+
+      conn.on('data', (msg) => {
+        if (msg && msg.type === 'state') {
+          renderRemoteConsoleState(msg.payload);
+        }
+      });
+
+      conn.on('close', () => {
+        document.getElementById('remoteConnBadge').textContent = '● Ligação perdida';
+      });
+    }
+
+    async function enterRemoteMode() {
+      isRemoteMode = true;
+      document.getElementById('remoteConsole').classList.add('active');
+      await stopHighlightBuffer();
+      if (mediaStream && isRemoteMode) {
+        mediaStream.getTracks().forEach(t => t.stop());
+      }
+    }
+
+    function exitRemoteMode() {
+      isRemoteMode = false;
+      document.getElementById('remoteConsole').classList.remove('active');
+      if (remoteConn) {
+        remoteConn.close();
+        remoteConn = null;
+      }
+      initCamera();
+    }
+
+    function sendRemoteCommand(action, payload = {}) {
+      if (remoteConn && remoteConn.open) {
+        remoteConn.send({ action, payload });
+      }
+    }
+
+    function renderRemoteConsoleState(s) {
+      document.getElementById('remHomeName').textContent = s.homeName;
+      document.getElementById('remHomeSub').textContent = s.homeName;
+      document.getElementById('remHomePlus').style.background = s.homeColor;
+      document.getElementById('remHomeScore').textContent = s.homeScore;
+
+      document.getElementById('remAwayName').textContent = s.awayName;
+      document.getElementById('remAwaySub').textContent = s.awayName;
+      document.getElementById('remAwayPlus').style.background = s.awayColor;
+      document.getElementById('remAwayScore').textContent = s.awayScore;
+
+      document.getElementById('remPeriod').textContent = s.periodLabel;
+      document.getElementById('remClock').textContent = formatTime(s.elapsedSeconds);
+
+      const clkBtn = document.getElementById('remClockBtn');
+      clkBtn.textContent = s.clockRunning ? '⏸ Pausar Tempo' : '▶ Iniciar Tempo';
+      clkBtn.style.background = s.clockRunning ? '#d97706' : '#16a34a';
+
+      const recBtn = document.getElementById('remRecBtn');
+      recBtn.textContent = s.isRecording ? '⏹ Parar Gravar' : '⏺ Gravar';
+      recBtn.style.background = s.isRecording ? '#dc2626' : '#991b1b';
+
+      const hlBtn = document.getElementById('remHighlightBtn');
+      hlBtn.textContent = s.highlightPending ? '⭐ A gravar destaque…' : '⭐ Destaque';
+      hlBtn.disabled = s.highlightPending || !s.highlightReady;
+      hlBtn.style.opacity = hlBtn.disabled ? 0.5 : 1;
+
+      document.getElementById('remHomePens').textContent = s.homePenalties.map(sec => "2' " + formatTime(sec)).join(' | ');
+      document.getElementById('remAwayPens').textContent = s.awayPenalties.map(sec => "2' " + formatTime(sec)).join(' | ');
+    }
+
+    function openRemoteModal() {
+      initHostPeer();
+      if (hostRoomCode) {
+        document.getElementById('hostCodeDisplay').textContent = hostRoomCode;
+      }
+      document.getElementById('remoteModal').classList.add('open');
+    }
+
+    function closeRemoteModal() {
+      document.getElementById('remoteModal').classList.remove('open');
+    }
+
+    async function requestMicPermission() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        return false;
+      }
+      try {
+        const micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        micStream.getTracks().forEach(t => t.stop());
+        return true;
+      } catch (err) {
+        console.warn('Permissão de microfone não concedida:', err);
+        return false;
+      }
+    }
+
+    // Balão "Powered by Netlify": é acrescentado pelo alojamento no canto inferior direito.
+    // Enquanto estiver visível, os botões sobem para não ficarem tapados.
+    let badgeHeight = 0;
+    function makeRoomForBadge() {
+      let needed = 0;
+      document.querySelectorAll('[id^="nl-badge"]').forEach(el => {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0 && r.top > innerHeight / 2 && r.top < innerHeight &&
+            getComputedStyle(el).visibility !== 'hidden') {
+          needed = Math.max(needed, Math.ceil(innerHeight - r.top) + 6);
+        }
+      });
+      needed = Math.min(needed, 100);
+      if (needed !== badgeHeight) {
+        badgeHeight = needed;
+        document.documentElement.style.setProperty('--badge-h', needed + 'px');
+      }
+    }
+    // O balão pode aparecer, mudar de tamanho ou ser ocultado a qualquer momento
+    setInterval(makeRoomForBadge, 1000);
+    window.addEventListener('resize', makeRoomForBadge);
+
+    // Microfone: desligar deixa silêncio no vídeo e nos destaques, sem parar a gravação.
+    // Não é guardado, para a aplicação abrir sempre com som.
+    let micMuted = false;
+
+    function applyMic() {
+      const tracks = mediaStream ? mediaStream.getAudioTracks().filter(t => t.readyState === 'live') : [];
+      tracks.forEach(t => { t.enabled = !micMuted; });
+      const btn = document.getElementById('btnMic');
+      btn.style.display = tracks.length ? '' : 'none';
+      btn.classList.toggle('muted', micMuted);
+      btn.textContent = micMuted ? '🔇 SEM SOM' : '🎤';
+      btn.title = micMuted ? 'Ligar microfone' : 'Desligar microfone';
+      btn.setAttribute('aria-pressed', String(micMuted));
+    }
+
+    function toggleMic() {
+      micMuted = !micMuted;
+      applyMic();
+    }
+
+    // Initialize Camera & Microphone with Demo fallback
+    async function initCamera() {
+      if (isRemoteMode) return;
+      await stopHighlightBuffer();
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+      }
+      try {
+        const full = state.quality === '1080';
+        const constraints = {
+          video: {
+            facingMode: { ideal: 'environment' }, // sempre a câmara traseira
+            width: { ideal: full ? 1920 : 1280 },
+            height: { ideal: full ? 1080 : 720 },
+            zoom: true // pede também acesso ao zoom da câmara
+          },
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true
+          }
+        };
+        if (state.lensId) {
+          delete constraints.video.facingMode;
+          constraints.video.deviceId = { exact: state.lensId };
+        }
+        try {
+          mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+        } catch (e) {
+          delete constraints.video.zoom;
+          try {
+            mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+          } catch (e2) {
+            if (!constraints.video.deviceId) throw e2;
+            // A lente guardada deixou de existir: volta à escolha automática
+            state.lensId = '';
+            delete constraints.video.deviceId;
+            constraints.video.facingMode = { ideal: 'environment' };
+            mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+          }
+        }
+        // Uma câmara frontal guardada numa versão anterior não é usada
+        const used = mediaStream.getVideoTracks()[0].getSettings();
+        if (state.lensId && used.facingMode === 'user') {
+          state.lensId = '';
+          saveState();
+          return initCamera();
+        }
+        video.srcObject = mediaStream;
+        await video.play();
+        state.hasCamera = true;
+      } catch (err) {
+        console.warn('Câmara indisponível, a tentar apenas microfone / modo demonstração:', err);
+        state.hasCamera = false;
+        await requestMicPermission();
+      }
+      applyMic();
+      resizeCanvas();
+      requestWakeLock();
+      setupZoom();
+      startHighlightBuffer();
+    }
+
+    // Zoom: usa o da câmara quando o navegador o disponibiliza; caso contrário, amplia a imagem
+    const zoom = { native: false, track: null, min: 1, max: 4, step: 0.1, base: 1, value: 1 };
+    const START_ZOOM = 0.6;
+    let zoomPending = null;
+    let zoomBusy = false;
+
+    function setupZoom(retry = true) {
+      const track = state.hasCamera && mediaStream ? mediaStream.getVideoTracks()[0] : null;
+      document.getElementById('btnZoom').style.display = track ? '' : 'none';
+      if (!track) {
+        document.getElementById('zoomBar').classList.remove('open');
+        zoom.track = null;
+        zoom.native = false;
+        return;
+      }
+      const caps = track.getCapabilities ? track.getCapabilities() : {};
+      const settings = track.getSettings ? track.getSettings() : {};
+      const native = !!(caps.zoom && caps.zoom.max > caps.zoom.min && 'zoom' in settings);
+      zoom.track = track;
+      zoom.native = native;
+      zoom.min = native ? caps.zoom.min : 1;
+      zoom.max = native ? caps.zoom.max : 4;
+      zoom.step = native && caps.zoom.step ? caps.zoom.step : 0.1;
+      // Algumas câmaras usam outra escala (ex.: 100 a 400, em que 100 = 1×)
+      zoom.base = zoom.min >= 10 ? zoom.min : Math.max(zoom.min, Math.min(1, zoom.max));
+      zoom.value = native ? settings.zoom : 1;
+      document.getElementById('zoomType').textContent = native ? 'Câmara' : 'Digital';
+      if (state.zoom > 0) setZoom(state.zoom);
+      // Ao abrir: 0,6× (ou o mínimo que a câmara permitir acima disso)
+      else if (native && zoom.min < 10) setZoom(START_ZOOM);
+      else renderZoom();
+      // Em alguns telemóveis as características só aparecem pouco depois de a câmara arrancar
+      if (!native && retry) {
+        setTimeout(() => { if (zoom.track === track) setupZoom(false); }, 700);
+      }
+    }
+
+    function zoomFactor(value) {
+      return value / (zoom.min >= 10 ? zoom.min : 1);
+    }
+
+    // A barra é logarítmica, para haver mais precisão nas ampliações pequenas
+    function sliderToZoom(t) {
+      return zoom.min > 0
+        ? zoom.min * Math.pow(zoom.max / zoom.min, t)
+        : zoom.min + (zoom.max - zoom.min) * t;
+    }
+
+    function zoomToSlider(v) {
+      return zoom.min > 0
+        ? Math.log(v / zoom.min) / Math.log(zoom.max / zoom.min)
+        : (v - zoom.min) / (zoom.max - zoom.min);
+    }
+
+    function renderZoom(fromSlider = false) {
+      document.getElementById('zoomLabel').textContent = zoomFactor(zoom.value).toFixed(1) + '×';
+      if (!fromSlider) {
+        document.getElementById('zoomSlider').value = Math.round(zoomToSlider(zoom.value) * 1000);
+      }
+    }
+
+    function setZoom(value, fromSlider = false) {
+      if (!zoom.track || !Number.isFinite(value)) return;
+      const stepped = zoom.min + Math.round((value - zoom.min) / zoom.step) * zoom.step;
+      zoom.value = Math.min(zoom.max, Math.max(zoom.min, Number(stepped.toFixed(4))));
+      state.zoom = zoom.value;
+      saveState();
+      renderZoom(fromSlider);
+      if (zoom.native) {
+        zoomPending = zoom.value;
+        applyNativeZoom();
+      }
+    }
+
+    // Um pedido de cada vez à câmara; os intermédios são ignorados
+    async function applyNativeZoom() {
+      if (zoomBusy) return;
+      zoomBusy = true;
+      while (zoomPending !== null) {
+        const value = zoomPending;
+        zoomPending = null;
+        const track = zoom.track;
+        try {
+          await track.applyConstraints({ advanced: [{ zoom: value }] });
+        } catch (e) {
+          console.warn('Zoom recusado pela câmara:', e);
+          if (track === zoom.track && zoomPending === null) {
+            zoom.value = track.getSettings().zoom || zoom.base;
+            renderZoom();
+          }
+        }
+      }
+      zoomBusy = false;
+    }
+
+    function stepZoom(direction) {
+      const next = sliderToZoom(Math.min(1, Math.max(0, zoomToSlider(zoom.value) + direction * 0.08)));
+      // garante pelo menos um passo da câmara
+      setZoom(Math.abs(next - zoom.value) < zoom.step ? zoom.value + direction * zoom.step : next);
+    }
+
+    function toggleZoomBar() {
+      document.getElementById('zoomBar').classList.toggle('open');
+    }
+
+    // Beliscar a imagem com dois dedos
+    const touches = new Map();
+    let pinch = null;
+    function touchDistance() {
+      const [a, b] = [...touches.values()];
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    }
+    canvas.addEventListener('pointerdown', (e) => {
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size === 2) pinch = { distance: touchDistance(), value: zoom.value };
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!touches.has(e.pointerId)) return;
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && touches.size === 2 && pinch.distance > 0) {
+        setZoom(pinch.value * (touchDistance() / pinch.distance));
+      }
+    });
+    ['pointerup', 'pointercancel'].forEach(type => window.addEventListener(type, (e) => {
+      touches.delete(e.pointerId);
+      if (touches.size < 2) pinch = null;
+    }));
+
+    function resizeCanvas() {
+      const wasWide = canvas.width > canvas.height;
+      const short = state.quality === '1080' ? 1080 : 720; // lado menor do vídeo
+      const long = short * 16 / 9;
+
+      if (state.aspectMode === '16:9') {
+        canvas.width = long;
+        canvas.height = short;
+      } else if (state.aspectMode === '9:16') {
+        canvas.width = short;
+        canvas.height = long;
+      } else {
+        // mesma proporção do ecrã, em dimensões pares
+        const ratio = short / Math.min(window.innerWidth, window.innerHeight);
+        canvas.width = 2 * Math.round(window.innerWidth * ratio / 2);
+        canvas.height = 2 * Math.round(window.innerHeight * ratio / 2);
+      }
+      if (hlBuffer && !hlPending && wasWide !== canvas.width > canvas.height) {
+        stopHighlightBuffer().then(startHighlightBuffer);
+      }
+    }
+
+    async function enableScreenRotation() {
+      try {
+        if (screen.orientation && typeof screen.orientation.unlock === 'function') {
+          await screen.orientation.unlock();
+        }
+      } catch (e) {}
+      resizeCanvas();
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('orientationchange', () => setTimeout(enableScreenRotation, 150));
+
+    // Cronómetro e exclusões: medidos pelo relógio do telemóvel, não pela contagem de "tiques"
+    let clockLastMs = 0;
+    let clockCarryMs = 0; // fracção de segundo ainda não contada
+    let recStartMs = 0;
+
+    function syncClock() {
+      if (!state.clockRunning) return false;
+      const now = Date.now();
+      clockCarryMs += Math.max(0, now - clockLastMs);
+      clockLastMs = now;
+      const whole = Math.floor(clockCarryMs / 1000);
+      if (whole === 0) return false;
+      clockCarryMs -= whole * 1000;
+      state.elapsedSeconds += whole;
+      state.homePenalties = state.homePenalties.map(s => s - whole).filter(s => s > 0);
+      state.awayPenalties = state.awayPenalties.map(s => s - whole).filter(s => s > 0);
+      renderPenaltyHud();
+      saveState();
+      return true;
+    }
+
+    function tick() {
+      let changed = syncClock();
+      if (state.isRecording) {
+        const secs = Math.floor((Date.now() - recStartMs) / 1000);
+        if (secs !== state.recSeconds) {
+          state.recSeconds = secs;
+          document.getElementById('recLabel').textContent = 'REC ' + formatTime(secs);
+          changed = true;
+        }
+      }
+      if (changed) broadcastStateToRemotes();
+    }
+    setInterval(tick, 200);
+
+    // Ao sair e voltar à aplicação: acertar o tempo e voltar a impedir o ecrã de apagar
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        tick();
+        requestWakeLock();
+        startHighlightBuffer();
+      } else if (!isRemoteMode) {
+        syncClock();
+        saveState();
+        stopHighlightBuffer(); // sem imagem em segundo plano
+      }
+    });
+    window.addEventListener('pagehide', () => {
+      if (!isRemoteMode) {
+        syncClock();
+        saveState();
+      }
+    });
+
+    function formatTime(totalSec) {
+      const m = Math.floor(totalSec / 60);
+      const s = totalSec % 60;
+      return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+    }
+
+    function toggleClock(fromRemote = false) {
+      setClockRunningState(!state.clockRunning);
+      if (!fromRemote) commitState();
+      else saveState();
+    }
+
+    let pendingConfirm = null;
+    function askConfirm(title, text, okLabel, onOk) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmText').textContent = text;
+      document.getElementById('confirmOk').textContent = okLabel;
+      pendingConfirm = onOk;
+      document.getElementById('confirmModal').classList.add('open');
+    }
+
+    function closeConfirm(accepted) {
+      document.getElementById('confirmModal').classList.remove('open');
+      const action = pendingConfirm;
+      pendingConfirm = null;
+      if (accepted && action) action();
+    }
+
+    function resetClockPrompt() {
+      askConfirm(
+        'Reiniciar o tempo?',
+        'O cronómetro volta a 00:00. O resultado mantém-se.',
+        'Reiniciar tempo',
+        resetClock
+      );
+    }
+
+    function resetClock() {
+      state.clockRunning = false;
+      state.elapsedSeconds = 0;
+      clockCarryMs = 0;
+      setClockRunningState(false);
+      commitState();
+    }
+
+    function cyclePeriod(fromRemote = false) {
+      state.periodIndex = (state.periodIndex + 1) % state.periods.length;
+      document.getElementById('btnPeriod').textContent = state.periods[state.periodIndex];
+      if (!fromRemote) commitState();
+      else saveState();
+    }
+
+    function changeScore(team, delta, fromRemote = false) {
+      if (team === 'home') {
+        state.homeScore = Math.max(0, state.homeScore + delta);
+      } else {
+        state.awayScore = Math.max(0, state.awayScore + delta);
+      }
+      if (!fromRemote) commitState();
+      else saveState();
+    }
+
+    function setClockRunningState(running) {
+      if (running && !state.clockRunning) clockLastMs = Date.now();
+      if (!running) syncClock();
+      state.clockRunning = running;
+      const btn = document.getElementById('btnClock');
+      if (state.clockRunning) {
+        btn.textContent = '⏸ PAUSAR';
+        btn.classList.add('running');
+      } else {
+        btn.textContent = state.elapsedSeconds > 0 ? '▶ RETOMAR' : '▶ INICIAR';
+        btn.classList.remove('running');
+      }
+    }
+
+    function addPenalty(team, fromRemote = false) {
+      syncClock(); // o tempo já decorrido não conta para a nova exclusão
+      const list = team === 'home' ? state.homePenalties : state.awayPenalties;
+      if (list.length >= 3) return;
+      list.push(120);
+      setClockRunningState(false); // o tempo só volta a contar com "Retomar"
+      renderPenaltyHud();
+      if (!fromRemote) commitState();
+      else saveState();
+    }
+
+    function removePenalty(team, idx) {
+      if (team === 'home') {
+        state.homePenalties.splice(idx, 1);
+      } else {
+        state.awayPenalties.splice(idx, 1);
+      }
+      renderPenaltyHud();
+      commitState();
+    }
+
+    function renderPenaltyHud() {
+      const homeContainer = document.getElementById('homePenHud');
+      const awayContainer = document.getElementById('awayPenHud');
+
+      homeContainer.innerHTML = state.homePenalties.map((sec, i) => `
+        <div class="pen-pill">
+          <span>2' • ${formatTime(sec)}</span>
+          <button onclick="removePenalty('home', ${i})">✕</button>
+        </div>
+      `).join('');
+
+      awayContainer.innerHTML = state.awayPenalties.map((sec, i) => `
+        <div class="pen-pill">
+          <span>2' • ${formatTime(sec)}</span>
+          <button onclick="removePenalty('away', ${i})">✕</button>
+        </div>
+      `).join('');
+    }
+
+    function toggleHudVisibility() {
+      const hud = document.getElementById('hudLayer');
+      hud.classList.toggle('hidden-hud');
+    }
+
+    // Settings
+    let settingsOpenedTime = { min: '', sec: '' };
+
+    function openSettings() {
+      document.getElementById('inpHomeName').value = state.homeName;
+      document.getElementById('inpAwayName').value = state.awayName;
+      document.getElementById('inpHomeColor').value = state.homeColor;
+      document.getElementById('inpAwayColor').value = state.awayColor;
+      document.getElementById('inpStartMin').value = Math.floor(state.elapsedSeconds / 60);
+      document.getElementById('inpStartSec').value = state.elapsedSeconds % 60;
+      settingsOpenedTime = {
+        min: document.getElementById('inpStartMin').value,
+        sec: document.getElementById('inpStartSec').value
+      };
+      document.getElementById('inpPos').value = state.overlayPos;
+      document.getElementById('inpAspect').value = state.aspectMode;
+      document.getElementById('inpShowCrest').checked = state.showCrest;
+      document.getElementById('inpHighlights').checked = state.highlightsOn;
+      document.getElementById('inpQuality').value = state.quality === '1080' ? '1080' : '720';
+      fillCameraSettings();
+      document.getElementById('settingsModal').classList.add('open');
+    }
+
+    function lensName(device, index) {
+      const label = device.label || '';
+      if (/back|traseira|environment/i.test(label)) return 'Traseira ' + (index + 1);
+      return label || 'Câmara ' + (index + 1);
+    }
+
+    async function fillCameraSettings() {
+      const select = document.getElementById('inpLens');
+      select.textContent = '';
+      select.add(new Option('Automática', ''));
+      if (state.lensId) select.add(new Option('Lente actual', state.lensId, true, true));
+      // Mudar a câmara a meio cortaria o som da gravação
+      document.getElementById('inpQuality').disabled = state.isRecording;
+      select.disabled = state.isRecording;
+
+      const track = state.hasCamera && mediaStream ? mediaStream.getVideoTracks()[0] : null;
+      const size = track ? track.getSettings() : null;
+      document.getElementById('cameraInfo').textContent = state.isRecording
+        ? 'Pára a gravação para mudar a qualidade ou a lente.'
+        : size && size.width ? `A câmara está a captar ${size.width}×${size.height}` : '';
+
+      try {
+        const devices = (await navigator.mediaDevices.enumerateDevices())
+          .filter(d => d.kind === 'videoinput' && d.deviceId &&
+            !/front|frontal|user/i.test(d.label)); // só câmaras traseiras
+        document.getElementById('lensGroup').style.display = devices.length > 1 ? '' : 'none';
+        const chosen = select.value;
+        select.textContent = '';
+        select.add(new Option('Automática', ''));
+        const counts = {};
+        devices.forEach(d => {
+          const kind = lensName(d, 0);
+          counts[kind] = (counts[kind] || 0) + 1;
+          select.add(new Option(lensName(d, counts[kind] - 1), d.deviceId));
+        });
+        select.value = devices.some(d => d.deviceId === chosen) ? chosen : '';
+      } catch (e) {}
+    }
+
+    function closeSettings() {
+      document.getElementById('settingsModal').classList.remove('open');
+    }
+
+    function applySettings() {
+      const hName = (document.getElementById('inpHomeName').value || 'CASFM').trim().toUpperCase().slice(0, 10);
+      const aName = (document.getElementById('inpAwayName').value || 'FORA').trim().toUpperCase().slice(0, 10);
+      if ((hName || 'CASFM') !== state.homeName) state.homeLogo = '';
+      if ((aName || 'FORA') !== state.awayName) state.awayLogo = '';
+      state.homeName = hName || 'CASFM';
+      state.awayName = aName || 'FORA';
+      state.homeColor = document.getElementById('inpHomeColor').value;
+      state.awayColor = document.getElementById('inpAwayColor').value;
+
+      const minValue = document.getElementById('inpStartMin').value;
+      const secValue = document.getElementById('inpStartSec').value;
+      if (minValue !== settingsOpenedTime.min || secValue !== settingsOpenedTime.sec) {
+        const mins = Math.max(0, parseInt(minValue || '0', 10));
+        const secs = Math.min(59, Math.max(0, parseInt(secValue || '0', 10)));
+        state.elapsedSeconds = mins * 60 + secs;
+        clockCarryMs = 0;
+        clockLastMs = Date.now();
+        if (!state.clockRunning) setClockRunningState(false);
+      }
+
+      state.overlayPos = document.getElementById('inpPos').value;
+      const oldAspect = state.aspectMode;
+      state.aspectMode = document.getElementById('inpAspect').value;
+      state.showCrest = document.getElementById('inpShowCrest').checked;
+      state.highlightsOn = document.getElementById('inpHighlights').checked;
+
+      let restartCamera = false;
+      if (!state.isRecording) {
+        const quality = document.getElementById('inpQuality').value;
+        const lensId = document.getElementById('inpLens').value;
+        restartCamera = quality !== state.quality || lensId !== state.lensId;
+        if (lensId !== state.lensId) state.zoom = 0;
+        state.quality = quality;
+        state.lensId = lensId;
+      }
+      if (!state.highlightsOn) stopHighlightBuffer().then(renderHighlightButton);
+      else if (!restartCamera) startHighlightBuffer();
+
+      renderMatchHud();
+
+      resizeCanvas();
+      closeSettings();
+      commitState();
+      if (restartCamera) {
+        initCamera();
+      } else if (state.aspectMode !== oldAspect && hlBuffer && !hlPending) {
+        // o destaque tem de recomeçar com o novo tamanho de imagem
+        stopHighlightBuffer().then(startHighlightBuffer);
+      }
+    }
+
+    function renderMatchHud() {
+      document.getElementById('hudHomeName').textContent = state.homeName;
+      document.getElementById('hudAwayName').textContent = state.awayName;
+      document.getElementById('btnPeriod').textContent = state.periods[state.periodIndex];
+      setClockRunningState(state.clockRunning);
+      renderPenaltyHud();
+    }
+
+    function resetMatchPrompt() {
+      askConfirm(
+        'Começar um novo jogo?',
+        'O resultado, o tempo, a parte e as exclusões são apagados.',
+        'Novo jogo',
+        resetMatch
+      );
+    }
+
+    function resetMatch() {
+      state.homeScore = 0;
+      state.awayScore = 0;
+      state.elapsedSeconds = 0;
+      clockCarryMs = 0;
+      state.clockRunning = false;
+      state.periodIndex = 0;
+      state.homePenalties = [];
+      state.awayPenalties = [];
+      renderMatchHud();
+      closeSettings();
+      commitState();
+    }
+
+    // Equipas guardadas (para escolher rapidamente Casa e Fora)
+    const TEAMS_KEY = 'andebolcast-teams';
+    let teams = loadTeams();
+    let editingTeamId = null;
+
+    function loadTeams() {
+      try {
+        const data = JSON.parse(localStorage.getItem(TEAMS_KEY));
+        if (Array.isArray(data)) return data.filter(t => t && t.id && t.code && t.color);
+      } catch (e) {}
+      return [];
+    }
+
+    function storeTeams() {
+      try {
+        localStorage.setItem(TEAMS_KEY, JSON.stringify(teams));
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function openTeams() {
+      clearTeamForm();
+      renderTeamList();
+      document.getElementById('teamFileStatus').textContent = '';
+      document.getElementById('teamsModal').classList.add('open');
+    }
+
+    function closeTeams() {
+      document.getElementById('teamsModal').classList.remove('open');
+    }
+
+    function isOnScoreboard(team, side) {
+      return state[side + 'Name'] === team.code && state[side + 'Color'] === team.color &&
+        state[side + 'Logo'] === (team.logo || '');
+    }
+
+    function setScoreboardTeam(side, team) {
+      state[side + 'Name'] = team.code;
+      state[side + 'Color'] = team.color;
+      state[side + 'Logo'] = team.logo || '';
+      renderMatchHud();
+      commitState();
+    }
+
+    function teamButton(text, title, onClick) {
+      const btn = document.createElement('button');
+      btn.textContent = text;
+      btn.title = title;
+      btn.onclick = onClick;
+      return btn;
+    }
+
+    function renderTeamList() {
+      const list = document.getElementById('teamList');
+      list.textContent = '';
+      if (teams.length === 0) {
+        list.innerHTML = '<div class="conn-pill">Ainda não há equipas. Cria a primeira em baixo.</div>';
+        return;
+      }
+      teams.forEach(team => {
+        const row = document.createElement('div');
+        row.className = 'team-row';
+
+        const swatch = document.createElement('div');
+        swatch.className = 'team-swatch';
+        swatch.style.background = team.color;
+
+        const info = document.createElement('div');
+        info.className = 'team-info';
+        const code = document.createElement('strong');
+        code.textContent = team.code;
+        const name = document.createElement('span');
+        name.textContent = team.name || '';
+        info.append(code, name);
+
+        row.append(swatch);
+        if (team.logo) {
+          const logo = document.createElement('img');
+          logo.className = 'team-logo';
+          logo.alt = '';
+          logo.src = team.logo;
+          row.append(logo);
+        }
+        row.append(info);
+        const actions = document.createElement('div');
+        actions.className = 'team-actions';
+        [['home', 'Casa'], ['away', 'Fora']].forEach(([side, text]) => {
+          const btn = teamButton(text, 'Usar como equipa: ' + text, () => {
+            setScoreboardTeam(side, team);
+            renderTeamList();
+          });
+          if (isOnScoreboard(team, side)) btn.classList.add('selected');
+          actions.append(btn);
+        });
+        actions.append(
+          teamButton('✎', 'Editar', () => editTeam(team)),
+          teamButton('🗑', 'Apagar', () => deleteTeamPrompt(team))
+        );
+        row.append(actions);
+        list.append(row);
+      });
+    }
+
+    let teamFormLogo = '';
+    let logoRequest = 0; // ignora imagens que acabem de carregar depois de o formulário mudar
+
+    function showFormLogo(logo) {
+      teamFormLogo = logo;
+      const preview = document.getElementById('teamLogoPreview');
+      if (logo) preview.src = logo;
+      else preview.removeAttribute('src');
+      preview.style.display = logo ? 'block' : 'none';
+      document.getElementById('btnRemoveLogo').style.display = logo ? 'block' : 'none';
+    }
+
+    function pickTeamLogo(input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const request = ++logoRequest;
+      const statusEl = document.getElementById('teamFormStatus');
+      const saveBtn = document.getElementById('btnSaveTeam');
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      const finish = (logo) => {
+        URL.revokeObjectURL(url);
+        if (request !== logoRequest) return;
+        saveBtn.disabled = false;
+        if (logo) {
+          statusEl.textContent = '';
+          showFormLogo(logo);
+        } else {
+          statusEl.textContent = 'Não foi possível ler essa imagem. Experimenta um PNG ou JPG.';
+          input.value = '';
+        }
+      };
+      img.onload = () => {
+        try {
+          // Reduz para no máximo 128 px, mantendo a proporção e a transparência
+          const scale = Math.min(1, 128 / Math.max(img.naturalWidth, img.naturalHeight));
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+          c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+          if (!img.naturalWidth) return finish('');
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          finish(c.toDataURL('image/png'));
+        } catch (e) {
+          finish('');
+        }
+      };
+      img.onerror = () => finish('');
+      saveBtn.disabled = true;
+      img.src = url;
+    }
+
+    function removeTeamLogo() {
+      logoRequest++;
+      document.getElementById('inpTeamLogo').value = '';
+      document.getElementById('btnSaveTeam').disabled = false;
+      showFormLogo('');
+    }
+
+    function clearTeamForm() {
+      editingTeamId = null;
+      removeTeamLogo();
+      document.getElementById('inpTeamCode').value = '';
+      document.getElementById('inpTeamName').value = '';
+      document.getElementById('inpTeamColor').value = '#1d4ed8';
+      document.getElementById('teamFormStatus').textContent = '';
+      document.getElementById('teamFormTitle').textContent = 'Nova equipa';
+      document.getElementById('btnSaveTeam').textContent = 'Adicionar equipa';
+      document.getElementById('btnCancelTeam').style.display = 'none';
+    }
+
+    function editTeam(team) {
+      clearTeamForm();
+      editingTeamId = team.id;
+      document.getElementById('inpTeamCode').value = team.code;
+      document.getElementById('inpTeamName').value = team.name || '';
+      document.getElementById('inpTeamColor').value = team.color;
+      showFormLogo(team.logo || '');
+      document.getElementById('teamFormTitle').textContent = 'Editar ' + team.code;
+      document.getElementById('btnSaveTeam').textContent = 'Guardar alterações';
+      document.getElementById('btnCancelTeam').style.display = 'block';
+      document.getElementById('btnCancelTeam').scrollIntoView({ block: 'end' });
+    }
+
+    function saveTeam() {
+      const code = document.getElementById('inpTeamCode').value.trim().toUpperCase().slice(0, 10);
+      const name = document.getElementById('inpTeamName').value.trim();
+      const color = document.getElementById('inpTeamColor').value;
+      const statusEl = document.getElementById('teamFormStatus');
+      if (!code) {
+        statusEl.textContent = 'Escreve a sigla da equipa.';
+        return;
+      }
+      const logo = teamFormLogo;
+      const duplicate = teams.some(t => t.id !== editingTeamId && sameTeam(t, code, name));
+      if (duplicate) {
+        statusEl.textContent = 'Já existe uma equipa com esta sigla e este nome.';
+        return;
+      }
+
+      const existing = teams.find(t => t.id === editingTeamId);
+      if (existing) {
+        // Se a equipa está no marcador, actualiza-o também
+        const sides = ['home', 'away'].filter(side => isOnScoreboard(existing, side));
+        Object.assign(existing, { code, name, color, logo });
+        sides.forEach(side => setScoreboardTeam(side, existing));
+      } else {
+        teams.push({ id: newTeamId(), code, name, color, logo });
+      }
+      sortTeams();
+      const stored = storeTeams();
+      clearTeamForm();
+      renderTeamList();
+      if (!stored) statusEl.textContent = 'Não foi possível guardar no telemóvel. A lista perde-se ao fechar.';
+    }
+
+    function sameTeam(team, code, name) {
+      return team.code === code && (team.name || '').toLowerCase() === name.toLowerCase();
+    }
+
+    function newTeamId() {
+      return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    }
+
+    function sortTeams() {
+      teams.sort((a, b) => a.code.localeCompare(b.code, 'pt') || (a.name || '').localeCompare(b.name || '', 'pt'));
+    }
+
+    function showFileStatus(text, ok) {
+      const el = document.getElementById('teamFileStatus');
+      el.textContent = text;
+      el.classList.toggle('ok', ok);
+    }
+
+    async function exportTeams() {
+      if (teams.length === 0) {
+        showFileStatus('Não há equipas para exportar.', false);
+        return;
+      }
+      const data = {
+        app: 'AndebolCast',
+        teams: teams.map(({ code, name, color, logo }) => ({ code, name, color, logo }))
+      };
+      const file = new Blob([JSON.stringify(data)], { type: 'application/json' });
+      if (!(await deliverFile(file, 'andebolcast-equipas.json'))) {
+        showFileStatus('Não foi possível guardar o ficheiro.', false);
+        return;
+      }
+      showFileStatus('Ficheiro andebolcast-equipas.json criado (' + teams.length + ' equipa(s)).', true);
+    }
+
+    // Só aceita campos com o formato esperado
+    function cleanImportedTeam(t) {
+      if (!t || typeof t.code !== 'string' || !/^#[0-9a-f]{6}$/i.test(t.color)) return null;
+      const code = t.code.trim().toUpperCase().slice(0, 10);
+      if (!code) return null;
+      const validLogo = typeof t.logo === 'string' && t.logo.length < 200000 &&
+        /^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(t.logo);
+      return {
+        code,
+        name: typeof t.name === 'string' ? t.name.trim().slice(0, 40) : '',
+        color: t.color.toLowerCase(),
+        logo: validLogo ? t.logo : ''
+      };
+    }
+
+    async function importTeams(input) {
+      const file = input.files && input.files[0];
+      input.value = '';
+      if (!file) return;
+      let incoming = [];
+      try {
+        const data = JSON.parse(await file.text());
+        incoming = data.teams.map(cleanImportedTeam).filter(Boolean);
+      } catch (e) {}
+      if (incoming.length === 0) {
+        showFileStatus('Esse ficheiro não tem equipas do AndebolCast.', false);
+        return;
+      }
+      let added = 0;
+      let updated = 0;
+      incoming.forEach(team => {
+        const existing = teams.find(t => sameTeam(t, team.code, team.name));
+        if (existing) {
+          const sides = ['home', 'away'].filter(side => isOnScoreboard(existing, side));
+          Object.assign(existing, team, { logo: team.logo || existing.logo || '' });
+          sides.forEach(side => setScoreboardTeam(side, existing));
+          updated++;
+        } else {
+          teams.push({ id: newTeamId(), ...team });
+          added++;
+        }
+      });
+      sortTeams();
+      const stored = storeTeams();
+      clearTeamForm();
+      renderTeamList();
+      showFileStatus(stored
+        ? 'Importação concluída: ' + added + ' nova(s), ' + updated + ' actualizada(s).'
+        : 'Não foi possível guardar no telemóvel. A lista perde-se ao fechar.', stored);
+    }
+
+    function deleteTeamPrompt(team) {
+      askConfirm(
+        'Apagar equipa?',
+        team.code + (team.name ? ' (' + team.name + ')' : '') + ' sai da lista. O jogo actual não é alterado.',
+        'Apagar',
+        () => {
+          teams = teams.filter(t => t.id !== team.id);
+          storeTeams();
+          clearTeamForm();
+          renderTeamList();
+        }
+      );
+    }
+
+    // ===== DESTAQUES: vídeo independente com 15 s antes e 15 s depois =====
+    const HL_PRE = 15000;
+    const HL_POST = 15000;
+    const videoBitrate = () => state.quality === '1080' ? 8000000 : 4500000;
+    const highlightBitrate = () => state.quality === '1080' ? 6000000 : 3000000;
+    let hlBuffer = null;   // gravação contínua que guarda os últimos segundos
+    let hlPending = null;  // destaque a decorrer
+
+    // --- Leitura do WebM, para cortar o vídeo no ponto certo ---
+    function readVint(buf, pos, keepMarker) {
+      if (pos >= buf.length) return null;
+      const first = buf[pos];
+      let len = 1;
+      while (len <= 8 && !(first & (0x80 >> (len - 1)))) len++;
+      if (len > 8) throw new Error('WebM inválido');
+      if (pos + len > buf.length) return null;
+      let value = keepMarker ? first : first & (0xFF >> len);
+      let unknown = !keepMarker && value === (0xFF >> len);
+      for (let i = 1; i < len; i++) {
+        value = value * 256 + buf[pos + i];
+        if (buf[pos + i] !== 0xFF) unknown = false;
+      }
+      return { value, len, unknown };
+    }
+
+    function readElement(buf, pos) {
+      const id = readVint(buf, pos, true);
+      if (!id) return null;
+      const size = readVint(buf, pos + id.len, false);
+      if (!size) return null;
+      return { id: id.value, size: size.value, unknown: size.unknown, data: pos + id.len + size.len };
+    }
+
+    function concatBytes(list) {
+      const out = new Uint8Array(list.reduce((n, a) => n + a.length, 0));
+      let pos = 0;
+      list.forEach(a => { out.set(a, pos); pos += a.length; });
+      return out;
+    }
+
+    function readUint(bytes) {
+      return bytes.reduce((n, b) => n * 256 + b, 0);
+    }
+
+    // Número da pista de vídeo, lido do cabeçalho
+    function findVideoTrack(buf, from, to) {
+      let pos = from;
+      let number = null;
+      let type = null;
+      while (pos < to) {
+        const el = readElement(buf, pos);
+        if (!el) break;
+        if (el.id === 0x18538067 || el.id === 0x1654AE6B) { pos = el.data; continue; } // Segment, Tracks
+        if (el.id === 0xAE) { // TrackEntry
+          number = type = null;
+          const found = findVideoTrack(buf, el.data, el.data + el.size);
+          if (found) return found;
+        }
+        if (el.id === 0xD7) number = readUint(buf.subarray(el.data, el.data + el.size));
+        if (el.id === 0x83) type = readUint(buf.subarray(el.data, el.data + el.size));
+        if (number !== null && type === 1) return number;
+        if (el.unknown) break;
+        pos = el.data + el.size;
+      }
+      return null;
+    }
+
+    function parseBlock(buf, el) {
+      let block = el;
+      let keyframe = false;
+      if (el.id === 0xA0) { // BlockGroup: é imagem-chave se não depender de outra
+        block = null;
+        keyframe = true;
+        let pos = el.data;
+        while (pos < el.data + el.size) {
+          const child = readElement(buf, pos);
+          if (child.id === 0xA1) block = child;
+          if (child.id === 0xFB) keyframe = false;
+          pos = child.data + child.size;
+        }
+        if (!block) return null;
+      }
+      const track = readVint(buf, block.data, false);
+      const p = block.data + track.len;
+      const rel = ((buf[p] << 8 | buf[p + 1]) << 16) >> 16;
+      if (el.id === 0xA3) keyframe = !!(buf[p + 2] & 0x80);
+      return { track: track.value, rel, keyframe };
+    }
+
+    function createWebmParser() {
+      let pending = new Uint8Array(0);
+      const parser = { header: null, videoTrack: null, clusters: [] };
+      parser.push = (chunk) => {
+        pending = concatBytes([pending, chunk]);
+        if (!parser.header) {
+          let at = -1;
+          for (let i = 0; i + 4 <= pending.length; i++) {
+            if (pending[i] === 0x1F && pending[i + 1] === 0x43 && pending[i + 2] === 0xB6 && pending[i + 3] === 0x75) { at = i; break; }
+          }
+          if (at < 0) return;
+          parser.header = pending.slice(0, at);
+          const ebml = readElement(parser.header, 0);
+          parser.videoTrack = findVideoTrack(parser.header, ebml.data + ebml.size, at);
+          pending = pending.slice(at);
+        }
+        let pos = 0;
+        while (true) {
+          const el = readElement(pending, pos);
+          if (!el) break;
+          if (el.id === 0x1F43B675) { // novo Cluster
+            parser.clusters.push({ time: null, key: null, blocks: [] });
+            pos = el.data;
+            continue;
+          }
+          if (el.unknown || el.data + el.size > pending.length) break;
+          const cluster = parser.clusters[parser.clusters.length - 1];
+          if (el.id === 0xE7) {
+            cluster.time = readUint(pending.subarray(el.data, el.data + el.size));
+          } else if (el.id === 0xA3 || el.id === 0xA0) {
+            const info = parseBlock(pending, el);
+            if (info) {
+              if (info.track === parser.videoTrack && cluster.key === null) cluster.key = info.keyframe;
+              cluster.blocks.push({ rel: info.rel, bytes: pending.slice(pos, el.data + el.size) });
+            }
+          }
+          pos = el.data + el.size;
+        }
+        pending = pending.slice(pos);
+      };
+      return parser;
+    }
+
+    // Índice do último ponto de corte (imagem-chave) anterior a "time"
+    function cutIndex(clusters, time) {
+      let index = -1;
+      for (let i = 0; i < clusters.length; i++) {
+        if (clusters[i].key !== true) continue;
+        if (index < 0 || clusters[i].time <= time) index = i;
+        if (clusters[i].time >= time) break;
+      }
+      return index;
+    }
+
+    function sizeBytes(n) { // tamanho EBML em 8 bytes
+      const out = new Uint8Array(8);
+      for (let i = 7; i > 0; i--) { out[i] = n % 256; n = Math.floor(n / 256); }
+      out[0] = 0x01;
+      return out;
+    }
+
+    // Acrescenta a duração ao cabeçalho, para os leitores de vídeo a mostrarem
+    function headerWithDuration(header, duration) {
+      for (let i = 0; i + 4 <= header.length; i++) {
+        if (header[i] === 0x15 && header[i + 1] === 0x49 && header[i + 2] === 0xA9 && header[i + 3] === 0x66) {
+          const info = readElement(header, i);
+          const element = new Uint8Array([0x44, 0x89, 0x88, 0, 0, 0, 0, 0, 0, 0, 0]);
+          new DataView(element.buffer).setFloat64(3, duration);
+          return concatBytes([
+            header.subarray(0, i + 4), sizeBytes(info.size + element.length),
+            header.subarray(info.data, info.data + info.size), element,
+            header.subarray(info.data + info.size)
+          ]);
+        }
+      }
+      return header;
+    }
+
+    function buildWebmClip(parser, from, to) {
+      const start = cutIndex(parser.clusters, from);
+      if (start < 0) return null;
+      const base = parser.clusters[start].time;
+      const body = [];
+      let last = 0;
+      parser.clusters.slice(start).forEach(c => {
+        if (c.time === null || c.time > to) return;
+        const blocks = c.blocks.filter(b => c.time + b.rel <= to);
+        if (!blocks.length) return;
+        const time = new Uint8Array(10);
+        time.set([0xE7, 0x88]);
+        new DataView(time.buffer).setBigUint64(2, BigInt(Math.max(0, c.time - base)));
+        body.push(new Uint8Array([0x1F, 0x43, 0xB6, 0x75, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]), time);
+        blocks.forEach(b => {
+          body.push(b.bytes);
+          last = Math.max(last, c.time + b.rel - base);
+        });
+      });
+      if (!body.length) return null;
+      return new Blob([headerWithDuration(parser.header, last), ...body], { type: 'video/webm' });
+    }
+
+    // --- Gravação contínua ---
+    function highlightStream() {
+      const stream = canvas.captureStream(30);
+      if (mediaStream) mediaStream.getAudioTracks().forEach(t => stream.addTrack(t));
+      return stream;
+    }
+
+    function supportedType(types) {
+      return types.find(t => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t)) || '';
+    }
+
+    function newRecorder(mimeType) {
+      const options = { videoBitsPerSecond: highlightBitrate(), videoKeyFrameIntervalDuration: 1000 };
+      if (mimeType) options.mimeType = mimeType;
+      return new MediaRecorder(highlightStream(), options);
+    }
+
+    function stopRecorder(rec) {
+      if (rec && rec.state !== 'inactive') rec.stop();
+      if (rec) rec.stream.getVideoTracks().forEach(t => t.stop());
+    }
+
+    // Modo principal (WebM): uma só gravação, cortada ao segundo
+    function createWebmBuffer(mimeType) {
+      const rec = newRecorder(mimeType);
+      const parser = createWebmParser();
+      let chain = Promise.resolve();
+      let startedAt = Date.now();
+      rec.onstart = () => { startedAt = Date.now(); };
+      rec.ondataavailable = (e) => {
+        chain = chain.then(async () => {
+          parser.push(new Uint8Array(await e.data.arrayBuffer()));
+          // Deita fora o que já não é preciso
+          const newest = parser.clusters[parser.clusters.length - 1];
+          if (!newest || newest.time === null) return;
+          let keepFrom = newest.time - HL_PRE - 3000;
+          if (hlPending && hlPending.buffer === buffer) keepFrom = Math.min(keepFrom, hlPending.at - HL_PRE);
+          const index = cutIndex(parser.clusters, keepFrom);
+          if (index > 0) parser.clusters.splice(0, index);
+        }).catch(err => {
+          console.warn('Destaques: formato não reconhecido', err);
+          useSegmentedHighlights();
+        });
+      };
+      const buffer = {
+        now: () => Date.now() - startedAt,
+        mark: () => ({}),
+        async clip(at) {
+          if (rec.state === 'recording') {
+            await new Promise(resolve => {
+              rec.addEventListener('dataavailable', () => resolve(), { once: true });
+              rec.requestData();
+              setTimeout(resolve, 1500);
+            });
+          }
+          await chain;
+          return parser.header ? buildWebmClip(parser, at - HL_PRE, at + HL_POST) : null;
+        },
+        stop: () => stopRecorder(rec)
+      };
+      rec.start(250);
+      return buffer;
+    }
+
+    // Alternativa (ex.: MP4): gravações sobrepostas; o destaque começa 15 a 30 s antes
+    function createSegmentBuffer(mimeType) {
+      let segments = [];
+      function startSegment() {
+        const rec = newRecorder(mimeType);
+        const segment = { rec, chunks: [], startedAt: Date.now(), claimed: false };
+        rec.ondataavailable = (e) => { if (e.data.size) segment.chunks.push(e.data); };
+        rec.start(500);
+        segments.push(segment);
+      }
+      startSegment();
+      const timer = setInterval(() => {
+        segments = segments.filter(s => {
+          const keep = s.claimed || Date.now() - s.startedAt < HL_PRE * 2 - 1000;
+          if (!keep) stopRecorder(s.rec);
+          return keep;
+        });
+        startSegment();
+      }, HL_PRE);
+      return {
+        now: () => Date.now(),
+        mark() {
+          const segment = segments.find(s => !s.claimed);
+          segment.claimed = true;
+          return { segment };
+        },
+        async clip(at, { segment }) {
+          if (segment.rec.state !== 'inactive') {
+            await new Promise(resolve => {
+              segment.rec.onstop = resolve;
+              stopRecorder(segment.rec);
+            });
+          }
+          segments = segments.filter(s => s !== segment);
+          return segment.chunks.length
+            ? new Blob(segment.chunks, { type: segment.rec.mimeType || 'video/mp4' })
+            : null;
+        },
+        stop() {
+          clearInterval(timer);
+          segments.forEach(s => stopRecorder(s.rec));
+        }
+      };
+    }
+
+    let hlForceSegments = false;
+
+    function startHighlightBuffer() {
+      if (hlBuffer || !state.highlightsOn || !state.hasCamera || isRemoteMode ||
+          document.visibilityState !== 'visible' || typeof MediaRecorder === 'undefined') {
+        renderHighlightButton();
+        return;
+      }
+      try {
+        const webm = supportedType(['video/webm;codecs=vp8,opus', 'video/webm']);
+        hlBuffer = webm && !hlForceSegments
+          ? createWebmBuffer(webm)
+          : createSegmentBuffer(supportedType(['video/mp4', 'video/webm']));
+      } catch (e) {
+        console.warn('Destaques indisponíveis:', e);
+        hlBuffer = null;
+      }
+      renderHighlightButton();
+      broadcastStateToRemotes();
+    }
+
+    // Pára a gravação contínua; um destaque a decorrer é guardado com o que já tiver
+    async function stopHighlightBuffer() {
+      const buffer = hlBuffer;
+      if (!buffer) return;
+      hlBuffer = null; // pode arrancar já outra enquanto esta termina
+      if (hlPending && hlPending.buffer === buffer) await finishHighlight();
+      buffer.stop();
+      renderHighlightButton();
+      broadcastStateToRemotes();
+    }
+
+    function useSegmentedHighlights() {
+      if (hlForceSegments) return;
+      hlForceSegments = true;
+      if (hlPending) {
+        clearTimeout(hlPending.timeout);
+        hlPending = null;
+        showToast('Não foi possível criar o destaque. Tenta outra vez.');
+      }
+      if (hlBuffer) hlBuffer.stop();
+      hlBuffer = null;
+      startHighlightBuffer();
+    }
+
+    function addHighlight(fromRemote = false) {
+      if (!hlBuffer) {
+        if (!fromRemote) showToast('Destaque indisponível: é preciso a câmara a funcionar.');
+        return;
+      }
+      if (hlPending) return;
+      const period = state.periods[state.periodIndex];
+      hlPending = {
+        buffer: hlBuffer,
+        at: hlBuffer.now(),
+        mark: hlBuffer.mark(),
+        endsAt: Date.now() + HL_POST,
+        info: {
+          createdAt: Date.now(),
+          title: `${period} • ${formatTime(state.elapsedSeconds)}`,
+          match: `${state.homeName} ${state.homeScore}-${state.awayScore} ${state.awayName}`,
+          fileBase: `destaque-${state.homeName}-vs-${state.awayName}-P${state.periodIndex + 1}-${formatTime(state.elapsedSeconds).replace(':', 'm')}s`
+        }
+      };
+      // meio segundo de folga para os últimos fotogramas chegarem
+      hlPending.timeout = setTimeout(finishHighlight, HL_POST + 500);
+      renderHighlightButton();
+      broadcastStateToRemotes();
+    }
+
+    function finishHighlight() {
+      const job = hlPending;
+      if (!job) return Promise.resolve();
+      if (job.done) return job.done;
+      clearTimeout(job.timeout);
+      job.done = (async () => {
+        let blob = null;
+        try {
+          blob = await job.buffer.clip(job.at, job.mark);
+        } catch (e) {
+          console.warn('Erro ao criar destaque:', e);
+        }
+        if (hlPending === job) hlPending = null;
+        if (blob) await addClip(blob, job.info);
+        else showToast('Não foi possível criar o destaque.');
+        renderHighlightButton();
+        broadcastStateToRemotes();
+      })();
+      return job.done;
+    }
+
+    function renderHighlightButton() {
+      const btn = document.getElementById('btnHighlight');
+      btn.style.display = state.highlightsOn ? '' : 'none';
+      btn.classList.toggle('busy', !!hlPending);
+      btn.classList.toggle('unavailable', !hlBuffer);
+      const left = hlPending ? Math.max(0, Math.ceil((hlPending.endsAt - Date.now()) / 1000)) : 0;
+      btn.textContent = hlPending ? `⭐ A gravar ${left}s` : '⭐ DESTAQUE';
+    }
+    setInterval(() => { if (hlPending) renderHighlightButton(); }, 500);
+
+    let toastTimer = null;
+    function showToast(text) {
+      const el = document.getElementById('toast');
+      el.textContent = text;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 3500);
+    }
+
+    // --- Lista de destaques (guardada no telemóvel) ---
+    let clips = [];
+    let clipDbPromise = null;
+
+    function clipDb() {
+      if (!clipDbPromise) {
+        clipDbPromise = new Promise((resolve, reject) => {
+          const req = indexedDB.open('andebolcast', 1);
+          req.onupgradeneeded = () => req.result.createObjectStore('clips', { keyPath: 'id' });
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+      return clipDbPromise;
+    }
+
+    async function clipStore(mode, action) {
+      const db = await clipDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('clips', mode);
+        const req = action(tx.objectStore('clips'));
+        tx.oncomplete = () => resolve(req.result);
+        tx.onerror = tx.onabort = () => reject(tx.error);
+      });
+    }
+
+    async function loadClips() {
+      try {
+        const saved = await clipStore('readonly', s => s.getAll());
+        const known = new Set(clips.map(c => c.id));
+        clips = clips.concat(saved.filter(c => !known.has(c.id))).sort((a, b) => b.createdAt - a.createdAt);
+      } catch (e) {}
+      renderClipsButton();
+    }
+
+    async function addClip(blob, info) {
+      const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
+      const clip = {
+        id: info.createdAt + '-' + Math.random().toString(36).slice(2, 7),
+        createdAt: info.createdAt,
+        title: info.title,
+        match: info.match,
+        fileName: `${info.fileBase}.${ext}`,
+        blob
+      };
+      clips.unshift(clip);
+      let stored = true;
+      try {
+        await clipStore('readwrite', s => s.put(clip));
+      } catch (e) {
+        stored = false;
+      }
+      renderClipsButton();
+      if (document.getElementById('clipsModal').classList.contains('open')) renderClipList();
+      showToast(stored ? '⭐ Destaque guardado' : 'Destaque criado, mas sem espaço para o guardar. Descarrega-o antes de fechar.');
+    }
+
+    function renderClipsButton() {
+      const btn = document.getElementById('btnClips');
+      btn.style.display = clips.length ? '' : 'none';
+      btn.textContent = '🎞 ' + clips.length;
+    }
+
+    let clipUrls = [];
+    function releaseClipUrls() {
+      document.getElementById('clipList').textContent = '';
+      clipUrls.forEach(u => URL.revokeObjectURL(u));
+      clipUrls = [];
+    }
+
+    function openClips() {
+      renderClipList();
+      document.getElementById('clipsModal').classList.add('open');
+    }
+
+    function closeClips() {
+      document.getElementById('clipsModal').classList.remove('open');
+      releaseClipUrls();
+    }
+
+    function renderClipList() {
+      releaseClipUrls();
+      const list = document.getElementById('clipList');
+      if (!clips.length) {
+        list.innerHTML = '<div class="conn-pill">Ainda não há destaques.</div>';
+        return;
+      }
+      clips.forEach(clip => {
+        const card = document.createElement('div');
+        card.className = 'remote-box-card';
+        const title = document.createElement('strong');
+        title.textContent = clip.title + ' — ' + clip.match;
+        const meta = document.createElement('div');
+        meta.className = 'conn-pill';
+        meta.textContent = new Date(clip.createdAt).toLocaleString('pt-PT') + ' • ' + (clip.blob.size / 1048576).toFixed(1) + ' MB';
+        const actions = document.createElement('div');
+        actions.className = 'team-actions clip-actions';
+        const view = teamButton('▶ Ver', 'Ver', () => {
+          const url = URL.createObjectURL(clip.blob);
+          clipUrls.push(url);
+          const player = document.createElement('video');
+          player.className = 'clip-player';
+          player.controls = true;
+          player.playsInline = true;
+          player.autoplay = true;
+          player.src = url;
+          card.append(player);
+          view.disabled = true;
+        });
+        actions.append(view, teamButton('⬇️ Guardar', 'Guardar', () => downloadClip(clip)));
+        const file = typeof File === 'function' ? new File([clip.blob], clip.fileName, { type: clip.blob.type }) : null;
+        if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+          actions.append(teamButton('📤 Partilhar', 'Partilhar', () => navigator.share({ files: [file] }).catch(() => {})));
+        }
+        actions.append(teamButton('🗑', 'Apagar destaque', () => deleteClipPrompt(clip)));
+        card.append(title, meta, actions);
+        list.append(card);
+      });
+    }
+
+    function downloadClip(clip) {
+      return deliverFile(clip.blob, clip.fileName);
+    }
+
+    function deleteClipPrompt(clip) {
+      askConfirm('Apagar destaque?', clip.title + ' — ' + clip.match, 'Apagar', async () => {
+        clips = clips.filter(c => c !== clip);
+        try { await clipStore('readwrite', s => s.delete(clip.id)); } catch (e) {}
+        renderClipsButton();
+        renderClipList();
+      });
+    }
+
+    // Guardar um ficheiro: no navegador descarrega; no APK escreve-o no telemóvel, por partes
+    const SAVE_CHUNK = 768 * 1024; // múltiplo de 3 e pequeno o suficiente para a ponte nativa
+    let savingFiles = 0;
+
+    function blobToBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.slice(reader.result.indexOf('base64,') + 7));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    async function saveToPhone(blob, name, onProgress) {
+      const plugin = window.Capacitor.Plugins.SaveFile;
+      const mime = (blob.type || 'application/octet-stream').split(';')[0];
+      const { id } = await plugin.begin({ name, mime });
+      savingFiles++;
+      try {
+        for (let at = 0; at < blob.size; at += SAVE_CHUNK) {
+          await plugin.append({ id, data: await blobToBase64(blob.slice(at, at + SAVE_CHUNK)) });
+          if (onProgress) onProgress(Math.min(100, Math.round((at + SAVE_CHUNK) / blob.size * 100)));
+        }
+        return (await plugin.finish({ id })).location;
+      } catch (e) {
+        try { await plugin.cancel({ id }); } catch (ignored) {}
+        throw e;
+      } finally {
+        savingFiles--;
+      }
+    }
+
+    function downloadInBrowser(blob, name) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    }
+
+    async function deliverFile(blob, name) {
+      if (!NATIVE) {
+        downloadInBrowser(blob, name);
+        return true;
+      }
+      try {
+        showToast('A guardar…');
+        const location = await saveToPhone(blob, name);
+        showToast('✅ Guardado em ' + location);
+        return true;
+      } catch (e) {
+        console.warn('Não foi possível guardar:', e);
+        showToast('⚠️ Não foi possível guardar o ficheiro. Verifica o espaço livre.');
+        return false;
+      }
+    }
+
+    // Botão "Guardar Vídeo": no APK guarda o jogo gravado no telemóvel
+    let lastRecording = null;
+    document.getElementById('downloadLink').addEventListener('click', async (event) => {
+      if (!NATIVE) return;
+      event.preventDefault();
+      const link = event.currentTarget;
+      const button = link.querySelector('button');
+      const recording = lastRecording;
+      if (!recording || button.disabled) return;
+      button.disabled = true;
+      try {
+        const location = await saveToPhone(recording, link.download, (percent) => {
+          button.textContent = 'A guardar… ' + percent + '%';
+        });
+        button.textContent = '✅ Guardado';
+        document.getElementById('exportFileName').textContent = location;
+      } catch (e) {
+        console.warn('Não foi possível guardar:', e);
+        button.disabled = false;
+        button.textContent = '⚠️ Falhou. Tocar para tentar de novo';
+      }
+    });
+
+    // Video Recording (Canvas + Mic Audio)
+    function toggleRecording(fromRemote = false) {
+      if (!state.isRecording) {
+        startRecording();
+      } else {
+        stopRecording();
+      }
+      if (!fromRemote) broadcastStateToRemotes();
+    }
+
+    // Ex.: "CASFM 23 - GARRETT 20 1ª parte"
+    function matchFileName() {
+      const parts = ['1ª parte', '2ª parte', 'prolongamento 1', 'prolongamento 2'];
+      const clean = (name) => name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '').replace(/^\.+/, '').trim();
+      return `${clean(state.homeName)} ${state.homeScore} - ${clean(state.awayName)} ${state.awayScore} ${parts[state.periodIndex]}`.trim();
+    }
+
+    function startRecording() {
+      recordedChunks = [];
+      const canvasStream = canvas.captureStream(30);
+
+      if (mediaStream && mediaStream.getAudioTracks().length > 0) {
+        mediaStream.getAudioTracks().forEach(track => canvasStream.addTrack(track));
+      }
+
+      const mimeTypes = [
+        'video/webm;codecs=vp9,opus',
+        'video/webm;codecs=vp8,opus',
+        'video/webm',
+        'video/mp4'
+      ];
+      let selectedMime = '';
+      for (const mime of mimeTypes) {
+        if (MediaRecorder.isTypeSupported(mime)) {
+          selectedMime = mime;
+          break;
+        }
+      }
+
+      try {
+        mediaRecorder = selectedMime
+          ? new MediaRecorder(canvasStream, { mimeType: selectedMime, videoBitsPerSecond: videoBitrate() })
+          : new MediaRecorder(canvasStream);
+      } catch (e) {
+        alert('O teu navegador não suporta gravação direta de vídeo.');
+        return;
+      }
+
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+      };
+
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(recordedChunks, { type: mediaRecorder.mimeType || 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const preview = document.getElementById('previewVideo');
+        const link = document.getElementById('downloadLink');
+        preview.src = url;
+        link.href = url;
+        const ext = (mediaRecorder.mimeType || '').includes('mp4') ? 'mp4' : 'webm';
+        link.download = `${matchFileName()}.${ext}`;
+        document.getElementById('exportFileName').textContent = link.download;
+        lastRecording = blob;
+        const saveButton = link.querySelector('button');
+        saveButton.disabled = false;
+        saveButton.textContent = '⬇️ Guardar Vídeo na Galeria / Ficheiros';
+        document.getElementById('exportModal').classList.add('open');
+      };
+
+      mediaRecorder.start(500);
+      state.isRecording = true;
+      state.recSeconds = 0;
+      recStartMs = Date.now();
+      const btnRec = document.getElementById('btnRec');
+      btnRec.classList.add('recording');
+      document.getElementById('recLabel').textContent = 'REC 00:00';
+    }
+
+    function stopRecording() {
+      if (mediaRecorder && state.isRecording) {
+        mediaRecorder.stop();
+      }
+      state.isRecording = false;
+      const btnRec = document.getElementById('btnRec');
+      btnRec.classList.remove('recording');
+      document.getElementById('recLabel').textContent = 'GRAVAR';
+    }
+
+    function closeExport() {
+      document.getElementById('exportModal').classList.remove('open');
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    const logoCache = new Map();
+    function readyLogo(src) {
+      if (!src) return null;
+      let img = logoCache.get(src);
+      if (!img) {
+        img = new Image();
+        img.src = src;
+        logoCache.set(src, img);
+      }
+      return img.complete && img.naturalWidth > 0 ? img : null;
+    }
+
+    // Como encaixar cada imagem num círculo (calculado uma vez por imagem):
+    // fundo de cor -> enche o círculo; fundo branco ou transparente -> o desenho cabe inteiro
+    const logoFits = new WeakMap();
+    function logoFit(img) {
+      let fit = logoFits.get(img);
+      if (fit) return fit;
+      const iw = img.naturalWidth;
+      const ih = img.naturalHeight;
+      // Por omissão: imagem inteira dentro do círculo
+      fit = { cover: false, cx: iw / 2, cy: ih / 2, radius: Math.hypot(iw, ih) / 2 };
+      try {
+        const k = Math.min(1, 128 / Math.max(iw, ih));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(iw * k));
+        c.height = Math.max(1, Math.round(ih * k));
+        const g = c.getContext('2d', { willReadFrequently: true });
+        g.drawImage(img, 0, 0, c.width, c.height);
+        const d = g.getImageData(0, 0, c.width, c.height).data;
+        const at = (x, y) => (y * c.width + x) * 4;
+        const isWhite = (i) => Math.min(d[i], d[i + 1], d[i + 2]) > 235;
+        const corners = [at(0, 0), at(c.width - 1, 0), at(0, c.height - 1), at(c.width - 1, c.height - 1)];
+        if (corners.every(i => d[i + 3] > 200 && !isWhite(i))) {
+          fit.cover = true;
+        } else {
+          const whiteBg = corners.every(i => d[i + 3] > 200);
+          const points = [];
+          let x0 = c.width, y0 = c.height, x1 = 0, y1 = 0;
+          for (let y = 0; y < c.height; y++) {
+            for (let x = 0; x < c.width; x++) {
+              const i = at(x, y);
+              if (d[i + 3] <= 20 || (whiteBg && isWhite(i))) continue;
+              points.push(x + 0.5, y + 0.5);
+              x0 = Math.min(x0, x); y0 = Math.min(y0, y);
+              x1 = Math.max(x1, x + 1); y1 = Math.max(y1, y + 1);
+            }
+          }
+          if (points.length) {
+            const mx = (x0 + x1) / 2;
+            const my = (y0 + y1) / 2;
+            let far = 1;
+            for (let i = 0; i < points.length; i += 2) far = Math.max(far, Math.hypot(points[i] - mx, points[i + 1] - my));
+            fit = { cover: false, cx: mx / c.width * iw, cy: my / c.height * ih, radius: far * iw / c.width };
+          }
+        }
+      } catch (e) { /* sem acesso aos píxeis: fica a imagem inteira */ }
+      logoFits.set(img, fit);
+      return fit;
+    }
+
+    function drawTeamLogo(img, x, y, w, h, pad) {
+      const r = Math.min(w, h) / 2 - pad;
+      const mx = x + w / 2;
+      const my = y + h / 2;
+      const fit = logoFit(img);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(mx, my, r, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.clip();
+      const k = fit.cover
+        ? (r * 2) / Math.min(img.naturalWidth, img.naturalHeight)
+        : (r * 0.94) / fit.radius;
+      ctx.drawImage(img, mx - fit.cx * k, my - fit.cy * k, img.naturalWidth * k, img.naturalHeight * k);
+      ctx.restore();
+    }
+
+    function renderLoop() {
+      if (!isRemoteMode) {
+        const cw = canvas.width;
+        const ch = canvas.height;
+
+        if (state.hasCamera && video.readyState >= 2) {
+          const vw = video.videoWidth;
+          const vh = video.videoHeight;
+          const digital = zoom.native ? 1 : zoom.value;
+          const scale = Math.max(cw / vw, ch / vh) * digital;
+          const dw = vw * scale;
+          const dh = vh * scale;
+          const dx = (cw - dw) / 2;
+          const dy = (ch - dh) / 2;
+          ctx.drawImage(video, dx, dy, dw, dh);
+        } else {
+          const grad = ctx.createLinearGradient(0, 0, 0, ch);
+          grad.addColorStop(0, '#0f172a');
+          grad.addColorStop(1, '#1e3a8a');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, cw, ch);
+
+          ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+          ctx.lineWidth = Math.max(2, cw * 0.003);
+          ctx.strokeRect(cw * 0.08, ch * 0.18, cw * 0.84, ch * 0.64);
+          ctx.beginPath();
+          ctx.moveTo(cw * 0.5, ch * 0.18);
+          ctx.lineTo(cw * 0.5, ch * 0.82);
+          ctx.stroke();
+
+          ctx.fillStyle = 'rgba(255,255,255,0.45)';
+          ctx.font = `600 ${Math.round(Math.min(cw, ch) * 0.026)}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillText('ANDEBOLCAST • MODO PRÉ-VISUALIZAÇÃO', cw / 2, ch * 0.5);
+        }
+
+        const res = Math.min(cw, ch) / 720;
+        const scale = res * Math.max(0.72, Math.min(1.5, cw / res / 920));
+        const boxH = Math.round(44 * scale);
+        const hasCrest = state.showCrest && clubCrest.complete && clubCrest.naturalWidth > 0;
+        const crestBoxW = hasCrest ? Math.round(44 * scale) : 0;
+        const colorStripW = Math.round(7 * scale);
+        ctx.font = `800 ${Math.round(16 * scale)}px sans-serif`;
+        const nameWidth = (name) => Math.round(Math.min(140 * scale,
+          Math.max(78 * scale, ctx.measureText(name).width + 14 * scale)));
+        const homeNameW = nameWidth(state.homeName);
+        const awayNameW = nameWidth(state.awayName);
+        const scoreBoxW = Math.round(46 * scale);
+        const clockBoxW = Math.round(96 * scale);
+        const homeLogo = readyLogo(state.homeLogo);
+        const awayLogo = readyLogo(state.awayLogo);
+        const logoBoxW = Math.round(44 * scale);
+        const logoPad = Math.round(3 * scale);
+        const totalW = crestBoxW + (colorStripW + scoreBoxW) * 2 + homeNameW + awayNameW + clockBoxW +
+          (homeLogo ? logoBoxW : 0) + (awayLogo ? logoBoxW : 0);
+
+        const margin = Math.round(20 * scale);
+        const penH = Math.round(22 * scale);
+        const penW = Math.round(74 * scale);
+        const isBottom = state.overlayPos === 'bottom-left' || state.overlayPos === 'bottom-center';
+
+        let startX = margin;
+        let startY = Math.round(58 * scale);
+
+        if (state.overlayPos === 'top-center') {
+          startX = (cw - totalW) / 2;
+        } else if (state.overlayPos === 'top-right') {
+          startX = cw - totalW - margin;
+        } else if (state.overlayPos === 'bottom-left') {
+          startX = margin;
+          startY = ch - boxH - Math.round(112 * scale);
+        } else if (state.overlayPos === 'bottom-center') {
+          startX = (cw - totalW) / 2;
+          startY = ch - boxH - Math.round(112 * scale);
+        }
+        startX = Math.max(8, startX);
+        startY = Math.max(8, Math.min(ch - boxH - Math.round(8 * scale), startY));
+
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.45)';
+        ctx.shadowBlur = 12 * scale;
+        ctx.shadowOffsetY = 4 * scale;
+
+        roundRect(ctx, startX, startY, totalW, boxH, 8 * scale);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+        ctx.fill();
+        ctx.restore();
+
+        let curX = startX;
+
+        if (hasCrest) {
+          drawTeamLogo(clubCrest, curX, startY, crestBoxW, boxH, logoPad);
+          curX += crestBoxW;
+        }
+
+        ctx.fillStyle = state.homeColor;
+        ctx.fillRect(curX, startY, colorStripW, boxH);
+        curX += colorStripW;
+
+        if (homeLogo) {
+          drawTeamLogo(homeLogo, curX, startY, logoBoxW, boxH, logoPad);
+          curX += logoBoxW;
+        }
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `800 ${Math.round(16 * scale)}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(state.homeName, curX + homeNameW / 2, startY + boxH / 2, homeNameW - 6 * scale);
+        curX += homeNameW;
+
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(curX, startY, scoreBoxW, boxH);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `900 ${Math.round(21 * scale)}px sans-serif`;
+        ctx.fillText(String(state.homeScore), curX + scoreBoxW / 2, startY + boxH / 2);
+        curX += scoreBoxW;
+
+        ctx.fillStyle = '#020617';
+        ctx.fillRect(curX, startY, clockBoxW, boxH);
+        ctx.fillStyle = '#facc15';
+        ctx.font = `800 ${Math.round(9 * scale)}px sans-serif`;
+        ctx.fillText(state.periods[state.periodIndex], curX + clockBoxW / 2, startY + boxH * 0.27);
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = `900 ${Math.round(16 * scale)}px monospace`;
+        ctx.fillText(formatTime(state.elapsedSeconds), curX + clockBoxW / 2, startY + boxH * 0.68);
+        curX += clockBoxW;
+
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(curX, startY, scoreBoxW, boxH);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `900 ${Math.round(21 * scale)}px sans-serif`;
+        ctx.fillText(String(state.awayScore), curX + scoreBoxW / 2, startY + boxH / 2);
+        curX += scoreBoxW;
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `800 ${Math.round(16 * scale)}px sans-serif`;
+        ctx.fillText(state.awayName, curX + awayNameW / 2, startY + boxH / 2, awayNameW - 6 * scale);
+        curX += awayNameW;
+
+        if (awayLogo) {
+          drawTeamLogo(awayLogo, curX, startY, logoBoxW, boxH, logoPad);
+          curX += logoBoxW;
+        }
+
+        ctx.fillStyle = state.awayColor;
+        ctx.fillRect(curX, startY, colorStripW, boxH);
+
+        const penY = isBottom
+          ? startY - penH - Math.round(4 * scale)
+          : startY + boxH + Math.round(4 * scale);
+
+        state.homePenalties.forEach((sec, idx) => {
+          const px = startX + idx * (penW + Math.round(4 * scale));
+          roundRect(ctx, px, penY, penW, penH, 5 * scale);
+          ctx.fillStyle = '#facc15';
+          ctx.fill();
+          ctx.fillStyle = '#090d16';
+          ctx.font = `900 ${Math.round(12 * scale)}px monospace`;
+          ctx.textAlign = 'center';
+          ctx.fillText("2' " + formatTime(sec), px + penW / 2, penY + penH / 2);
+        });
+
+        state.awayPenalties.forEach((sec, idx) => {
+          const px = startX + totalW - penW - idx * (penW + Math.round(4 * scale));
+          roundRect(ctx, px, penY, penW, penH, 5 * scale);
+          ctx.fillStyle = '#facc15';
+          ctx.fill();
+          ctx.fillStyle = '#090d16';
+          ctx.font = `900 ${Math.round(12 * scale)}px monospace`;
+          ctx.textAlign = 'center';
+          ctx.fillText("2' " + formatTime(sec), px + penW / 2, penY + penH / 2);
+        });
+      }
+
+      requestAnimationFrame(renderLoop);
+    }
+
+    // Boot (check if URL has ?remote=CODE)
+    loadState(); // o cronómetro recomeça sempre em pausa
+    renderMatchHud();
+    renderHighlightButton();
+    loadClips();
+    enableScreenRotation();
+    const urlParams = new URLSearchParams(window.location.search);
+    const autoRemoteCode = urlParams.get('remote');
+    if (autoRemoteCode) {
+      document.getElementById('inpJoinCode').value = autoRemoteCode.toUpperCase();
+      enterRemoteMode();
+      connectAsRemote(autoRemoteCode);
+    } else {
+      initCamera();
+    }
+    renderLoop();
+  </script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "appId": "com.filipepimentel.andebolcast",
+  "appName": "AndebolCast",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#090d16"
+  },
+  "plugins": {
+    "SystemBars": {
+      "hidden": true
+    }
+  }
+}
