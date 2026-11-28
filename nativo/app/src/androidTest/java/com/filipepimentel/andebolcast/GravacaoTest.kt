@@ -3,8 +3,12 @@ package com.filipepimentel.andebolcast
 import android.Manifest
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.util.Base64
 import android.util.Log
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -29,6 +33,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 /** Grava vídeos verdadeiros num telemóvel simulado e confirma o que ficou guardado. */
@@ -45,6 +50,22 @@ class GravacaoTest {
     @Before
     fun limpar() {
         contexto.getSharedPreferences("jogo", Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    /** Um logótipo desenhado para os testes, no formato guardado pela aplicação. */
+    private fun logoDeTeste(letra: String, fundo: Int): String {
+        val imagem = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+        imagem.eraseColor(fundo)
+        val tinta = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (fundo == Color.TRANSPARENT) Color.rgb(124, 58, 237) else Color.WHITE
+            textSize = 100f
+            textAlign = Paint.Align.CENTER
+            isFakeBoldText = true
+        }
+        Canvas(imagem).drawText(letra, 64f, 100f, tinta)
+        val bytes = ByteArrayOutputStream()
+        imagem.compress(Bitmap.CompressFormat.PNG, 100, bytes)
+        return "data:image/png;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
     }
 
     private fun <T> naVista(marca: String, f: (View) -> T): T {
@@ -253,6 +274,8 @@ class GravacaoTest {
             .putString("posicao", "BAIXO_CENTRO")
             .putString("casa.nome", "ABC BRAGA")
             .putString("fora.nome", "GARRETT")
+            .putString("casa.logo", logoDeTeste("A", 0xFF16A34A.toInt()))
+            .putString("fora.logo", logoDeTeste("G", Color.TRANSPARENT))
             .putInt("casa.golos", 23)
             .putInt("fora.golos", 20)
             .putString("casa.exclusoes", "95")
