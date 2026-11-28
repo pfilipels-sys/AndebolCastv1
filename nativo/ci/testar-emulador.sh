@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Instala a aplicação no telemóvel simulado, corre os testes e recolhe os resultados.
+set -x
+pacote=com.filipepimentel.andebolcast.nativo
+saida=resultados
+mkdir -p "$saida"
+
+adb install -r -g nativo/app/build/outputs/apk/debug/app-debug.apk || exit 1
+adb install -r -g nativo/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk || exit 1
+adb logcat -c
+timeout 600 adb shell am instrument -w -r "$pacote.test/androidx.test.runner.AndroidJUnitRunner" | tee "$saida/testes.txt"
+
+adb logcat -d > "$saida/logcat-completo.txt"
+grep -E "AndebolCast|AndroidRuntime|TestRunner|CameraX|Recorder|OverlayEffect|SurfaceProcessor|StreamSharing|VideoCapture" \
+  "$saida/logcat-completo.txt" | tail -n 3000 > "$saida/logcat.txt"
+rm "$saida/logcat-completo.txt"
+adb root && sleep 5
+adb pull /sdcard/Movies/AndebolCast "$saida/videos"
+adb pull "/sdcard/Android/data/$pacote/files/capturas" "$saida/capturas"
+
+grep -qE "^OK \([0-9]+ tests?\)" "$saida/testes.txt"

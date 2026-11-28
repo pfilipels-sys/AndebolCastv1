@@ -3,6 +3,9 @@ name: Criar APK
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "nativo/**"
+      - ".github/workflows/nativo.yml"
   workflow_dispatch:
 
 permissions:

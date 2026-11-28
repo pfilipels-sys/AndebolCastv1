@@ -18,3 +18,9 @@ O APK fica em **Releases** (`AndebolCast.apk`).
 - `scripts/` preparação da compilação
 
 **Mantenha este repositório privado:** `native/debug.keystore` é a chave que assina o APK.
+
+## Versão nativa (Kotlin)
+
+A pasta `nativo/` tem uma segunda aplicação, escrita de raiz em Kotlin (CameraX), que se
+instala ao lado da primeira com o nome **AndebolCast N**. O GitHub compila-a, testa-a num
+telemóvel simulado e publica o ficheiro `AndebolCast-Nativo.apk` em *Releases* (`nativo-N`).

@@ -1,0 +1,59 @@
+name: Criar APK nativo
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "nativo/**"
+      - ".github/workflows/nativo.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
+      - name: Testar as regras e compilar
+        run: |
+          set -o pipefail
+          mkdir -p resultados
+          gradle -p nativo testDebugUnitTest assembleDebug assembleDebugAndroidTest --no-daemon --stacktrace 2>&1 | tee resultados/compilacao.txt
+      - name: Ligar a virtualização
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Testar num telemóvel simulado
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated -camera-front none
+          disable-animations: true
+          script: bash nativo/ci/testar-emulador.sh
+      - name: Guardar os resultados
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash nativo/ci/publicar-resultados.sh resultados
+      - name: Publicar o APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp nativo/app/build/outputs/apk/debug/app-debug.apk AndebolCast-Nativo.apk
+          gh release create "nativo-${{ github.run_number }}" AndebolCast-Nativo.apk --latest=false --title "AndebolCast nativa ${{ github.run_number }}" --notes "Versão nativa (Kotlin). Instala-se ao lado da outra AndebolCast."
