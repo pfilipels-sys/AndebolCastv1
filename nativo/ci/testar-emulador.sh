@@ -12,13 +12,14 @@ adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell settings put global hide_error_dialogs 1
 adb shell input keyevent KEYCODE_WAKEUP
 sleep 20
+adb logcat -G 16M
 adb logcat -c
-timeout 1500 adb shell am instrument -w -r "$pacote.test/androidx.test.runner.AndroidJUnitRunner" | tee "$saida/testes.txt"
+timeout 1500 adb shell am instrument -w -r -e class com.filipepimentel.andebolcast.GravacaoTest#equipasGuardadasEscolhemSeComUmToque "$pacote.test/androidx.test.runner.AndroidJUnitRunner" | tee "$saida/testes.txt"
 
 adb logcat -d > "$saida/logcat-completo.txt"
 grep -E "AndebolCast|AndroidRuntime|TestRunner|CameraX|Recorder|OverlayEffect|SurfaceProcessor|StreamSharing|VideoCapture" \
   "$saida/logcat-completo.txt" | tail -n 40000 > "$saida/logcat.txt"
-rm "$saida/logcat-completo.txt"
+gzip -9 "$saida/logcat-completo.txt"
 # Para ler a pasta da aplicação; o telemóvel simulado demora a voltar depois disto
 adb root
 sleep 10

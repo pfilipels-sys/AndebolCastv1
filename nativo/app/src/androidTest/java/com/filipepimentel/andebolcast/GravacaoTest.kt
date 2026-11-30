@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.media.MediaMetadataRetriever
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Base64
@@ -179,6 +180,18 @@ class GravacaoTest {
     private fun tamanhoNoAviso(): Pair<Int, Int> {
         val (largura, altura) = Regex("\\((\\d+)×(\\d+)\\)").find(texto("aviso"))!!.destructured
         return largura.toInt() to altura.toInt()
+    }
+
+    private fun diagnostico(nome: String) {
+        captura(nome)
+        val pasta = contexto.getExternalFilesDir("capturas")!!
+        for ((ficheiro, comando) in listOf("janelas" to "dumpsys window windows", "atividades" to "dumpsys activity activities")) {
+            val saida = instrumentos.uiAutomation.executeShellCommand(comando)
+            ParcelFileDescriptor.AutoCloseInputStream(saida).use {
+                File(pasta, "$nome-$ficheiro.txt").writeBytes(it.readBytes())
+            }
+        }
+        Log.i("AndebolCastTeste", "$nome: atividade ${cenario.state}")
     }
 
     private fun captura(nome: String, espera: Long = 2_500) {
@@ -412,7 +425,9 @@ class GravacaoTest {
             captura("equipa-$sigla-2")
             noDialogo("cor-$cor").perform(scrollTo(), click())
             captura("equipa-$sigla-3")
+            diagnostico("equipa-$sigla-antes")
             noDialogo("equipa-guardar").perform(scrollTo(), click())
+            diagnostico("equipa-$sigla-depois")
         }
         criar("benfica", "Juvenis", "#dc2626")
         criar("sporting", "Juvenis", "#16a34a")
