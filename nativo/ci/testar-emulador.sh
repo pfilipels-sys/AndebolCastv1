@@ -13,7 +13,7 @@ adb shell settings put global hide_error_dialogs 1
 adb shell input keyevent KEYCODE_WAKEUP
 sleep 20
 adb logcat -c
-timeout 600 adb shell am instrument -w -r "$pacote.test/androidx.test.runner.AndroidJUnitRunner" | tee "$saida/testes.txt"
+timeout 1500 adb shell am instrument -w -r "$pacote.test/androidx.test.runner.AndroidJUnitRunner" | tee "$saida/testes.txt"
 
 adb logcat -d > "$saida/logcat-completo.txt"
 grep -E "AndebolCast|AndroidRuntime|TestRunner|CameraX|Recorder|OverlayEffect|SurfaceProcessor|StreamSharing|VideoCapture" \

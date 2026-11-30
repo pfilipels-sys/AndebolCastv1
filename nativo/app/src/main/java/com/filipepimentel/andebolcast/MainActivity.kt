@@ -1,14 +1,14 @@
 package com.filipepimentel.andebolcast
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.app.AlertDialog
-import android.content.Context
+import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.BitmapFactory
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Build
@@ -17,29 +17,17 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
-import android.text.InputFilter
-import android.text.InputType
 import android.util.Log
 import android.util.Rational
 import android.view.Display
-import android.view.Gravity
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
-import android.view.inputmethod.EditorInfo
-import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.RadioButton
-import android.widget.RadioGroup
-import android.widget.ScrollView
-import android.widget.Spinner
-import android.widget.ArrayAdapter
-import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.AspectRatio
 import androidx.camera.core.Camera
@@ -55,40 +43,30 @@ import androidx.camera.video.Quality
 import androidx.camera.video.QualitySelector
 import androidx.camera.video.Recorder
 import androidx.camera.video.VideoCapture
-import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import java.util.Locale
+import java.util.concurrent.Executors
 import kotlin.math.hypot
 import kotlin.math.max
-import kotlin.math.roundToInt
 
 private const val ZOOM_INICIAL = 0.6f
-private const val ESCURO = 0xCC0F172A.toInt()
-private const val VERMELHO = 0xFFDC2626.toInt()
-private const val VERDE = 0xFF16A34A.toInt()
-private const val LARANJA = 0xFFD97706.toInt()
-private const val AMARELO = 0xFFFACC15.toInt()
 
-private val CORES = intArrayOf(
-    0xFF1D4ED8.toInt(), 0xFFDC2626.toInt(), 0xFF16A34A.toInt(), 0xFFFACC15.toInt(),
-    0xFFEA580C.toInt(), 0xFF7C3AED.toInt(), 0xFF38BDF8.toInt(), 0xFF000000.toInt(),
-    0xFFFFFFFF.toInt(),
-)
-
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), Acoes {
     private val jogo = Jogo()
+    private var definicoes = Definicoes()
+    private lateinit var memoria: Memoria
     private lateinit var sobreposicao: Sobreposicao
     private lateinit var gravador: Gravador
 
+    // ---------- Câmara ----------
     private var fornecedor: ProcessCameraProvider? = null
     private var camara: Camera? = null
     private var previsao: Preview? = null
     private var video: VideoCapture<Recorder>? = null
-    private var qualidade = "720"
     private var zoom = ZOOM_INICIAL
     private var camaras: Camaras? = null
     private var plano: PlanoZoom? = null
@@ -99,6 +77,25 @@ class MainActivity : ComponentActivity() {
     private var aBeliscar = false
     private var distanciaInicial = 0f
     private var zoomInicial = 1f
+    /** O ecrã rodou durante uma gravação: a câmara é religada quando esta terminar. */
+    private var porReligar = false
+
+    // ---------- Ecrã ----------
+    private lateinit var raiz: FrameLayout
+    private lateinit var palco: FrameLayout
+    private lateinit var ecra: Ecra
+    private var comandosVisiveis = true
+
+    // ---------- Equipas, destaques e comando ----------
+    private lateinit var equipas: ListaEquipas
+    private var ecraEquipas: EcraEquipas? = null
+    private lateinit var destaques: Destaques
+    /** Destaques pedidos na gravação em curso. */
+    private val marcas = mutableListOf<Marca>()
+    private var destaquesGuardados = 0
+    private val trabalhos = Executors.newSingleThreadExecutor()
+    private lateinit var comando: ComandoRemoto
+    private var ecraComando: EcraComando? = null
 
     private val relogio = Handler(Looper.getMainLooper())
     private val tique = object : Runnable {
@@ -107,22 +104,7 @@ class MainActivity : ComponentActivity() {
             relogio.postDelayed(this, 100)
         }
     }
-    private val esconderAviso = Runnable { aviso.visibility = View.GONE }
-
-    private lateinit var imagem: PreviewView
-    private lateinit var comandos: FrameLayout
-    private lateinit var botaoGravar: TextView
-    private lateinit var botaoSom: TextView
-    private lateinit var botaoParte: TextView
-    private lateinit var botaoTempo: TextView
-    private lateinit var textoZoom: TextView
-    private lateinit var aviso: TextView
-    private lateinit var golosCasa: TextView
-    private lateinit var golosFora: TextView
-    private lateinit var exclusoesCasa: LinearLayout
-    private lateinit var exclusoesFora: LinearLayout
-    private val escondiveis = mutableListOf<View>()
-    private var comandosVisiveis = true
+    private val esconderAviso = Runnable { ecra.aviso.visibility = View.GONE }
 
     private val pedirPermissoes =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -130,10 +112,40 @@ class MainActivity : ComponentActivity() {
             atualizar()
         }
 
+    private val escolherLogo =
+        registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) ecraEquipas?.logoEscolhido(Logotipos.importar(this, uri))
+        }
+
+    private val criarFicheiro =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+            if (uri == null) return@registerForActivityResult
+            val escrito = runCatching {
+                contentResolver.openOutputStream(uri, "wt")!!.use {
+                    it.write(Equipas.exportar(equipas.equipas).toByteArray())
+                }
+            }.isSuccess
+            ecraEquipas?.estado(
+                if (escrito) "Lista exportada (${equipas.equipas.size} equipas)." else "Não foi possível exportar.",
+                escrito,
+            )
+        }
+
+    private val abrirFicheiro =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) ecraEquipas?.importar(lerTexto(uri))
+        }
+
+    private val voltar = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = sairDoComando()
+    }
+
     private val rodar = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(id: Int) {}
         override fun onDisplayRemoved(id: Int) {}
         override fun onDisplayChanged(id: Int) {
+            // Durante a gravação o vídeo mantém a orientação com que começou
+            if (gravador.aGravar) return
             val rotacao = rotacaoDoEcra()
             previsao?.targetRotation = rotacao
             video?.targetRotation = rotacao
@@ -151,13 +163,32 @@ class MainActivity : ComponentActivity() {
         }
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
-        carregar()
+        memoria = Memoria(this)
+        definicoes = memoria.carregar(jogo)
+        equipas = ListaEquipas(this)
+        destaques = Destaques(applicationContext)
         gravador = Gravador(applicationContext)
         val emblema = BitmapFactory.decodeResource(resources, R.drawable.emblema)
         sobreposicao = Sobreposicao(jogo.quadro(), Logotipos.recortar(emblema))
-        setContentView(construirEcra())
+
+        raiz = FrameLayout(this)
+        palco = FrameLayout(this)
+        raiz.addView(palco, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        comando = ComandoRemoto(this, raiz, ::receber, ::comandoMudou, ::sairDoComando)
+        setContentView(raiz)
+        aplicarProporcao()
+        construirEcra(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
+        if (savedInstanceState == null) {
+            val deitado = when (definicoes.proporcao) {
+                Proporcao.HORIZONTAL -> true
+                Proporcao.VERTICAL -> false
+                Proporcao.AUTOMATICA -> ecra.deitado
+            }
+            raiz.addView(Abertura(this, deitado), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
         ecraInteiro()
-        atualizar()
+        onBackPressedDispatcher.addCallback(this, voltar)
+        contarDestaques()
 
         getSystemService(DisplayManager::class.java).registerDisplayListener(rodar, relogio)
 
@@ -173,7 +204,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // A permissão pode ter sido dada nas definições do telemóvel
-        if (camara == null && temPermissao(Manifest.permission.CAMERA)) ligarCamara()
+        if (camara == null && !comando.emModoComando && temPermissao(Manifest.permission.CAMERA)) ligarCamara()
     }
 
     override fun onStop() {
@@ -187,8 +218,20 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         getSystemService(DisplayManager::class.java).unregisterDisplayListener(rodar)
         fornecedor?.unbindAll()
+        comando.terminar()
+        trabalhos.shutdown() // os destaques em curso acabam de ser criados
         sobreposicao.fechar()
         super.onDestroy()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val deitado = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
+        if (deitado != ecra.deitado) {
+            construirEcra(deitado)
+            if (gravador.aGravar) porReligar = true else religarCamara()
+        }
+        ecraInteiro()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -208,7 +251,38 @@ class MainActivity : ComponentActivity() {
 
     private fun rotacaoDoEcra(): Int =
         getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)?.rotation
-            ?: Surface.ROTATION_90
+            ?: Surface.ROTATION_0
+
+    /** Que orientações o ecrã pode ter neste momento. */
+    private fun aplicarProporcao() {
+        requestedOrientation = when {
+            gravador.aGravar -> ActivityInfo.SCREEN_ORIENTATION_LOCKED
+            comando.emModoComando -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+            definicoes.proporcao == Proporcao.HORIZONTAL -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            definicoes.proporcao == Proporcao.VERTICAL -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            else -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+        }
+    }
+
+    /** Desenha o ecrã principal, ao baixo ou ao alto, mantendo o que estava à vista. */
+    private fun construirEcra(deitado: Boolean) {
+        val anterior = if (::ecra.isInitialized) ecra else null
+        val novo = Ecra(this, deitado, this)
+        ecra = novo
+        palco.removeAllViews()
+        palco.addView(novo.raiz, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        ViewCompat.requestApplyInsets(novo.raiz)
+        novo.textoAviso.setOnClickListener { novo.aviso.visibility = View.GONE }
+        novo.accoesDoAviso.visibility = View.GONE
+        if (anterior != null && anterior.aviso.visibility == View.VISIBLE) {
+            relogio.removeCallbacks(esconderAviso)
+            mostrarAviso(anterior.textoAviso.text.toString())
+        }
+        novo.mostrarComandos(comandosVisiveis)
+        previsao?.setSurfaceProvider(novo.imagem.surfaceProvider)
+        atualizar()
+        if (anterior != null && !temPermissao(Manifest.permission.CAMERA)) semCamara()
+    }
 
     // ---------- Câmara ----------
 
@@ -231,7 +305,19 @@ class MainActivity : ComponentActivity() {
         }, ContextCompat.getMainExecutor(this))
     }
 
+    private fun religarCamara() {
+        porReligar = false
+        if (comando.emModoComando) return
+        val p = fornecedor ?: return
+        runCatching { associar(p) }
+            .onFailure {
+                Log.e("AndebolCast", "Não foi possível religar a câmara", it)
+                mostrarAviso("Não foi possível abrir a câmara: ${it.message}")
+            }
+    }
+
     private fun associar(p: ProcessCameraProvider) {
+        if (comando.emModoComando) return
         val rotacao = rotacaoDoEcra()
         val formato = ResolutionSelector.Builder()
             .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
@@ -240,21 +326,23 @@ class MainActivity : ComponentActivity() {
             .setResolutionSelector(formato)
             .setTargetRotation(rotacao)
             .build()
-        nova.setSurfaceProvider(imagem.surfaceProvider)
+        nova.setSurfaceProvider(ecra.imagem.surfaceProvider)
 
-        val pretendida = if (qualidade == "1080") Quality.FHD else Quality.HD
+        val alta = definicoes.qualidade == "1080"
+        val pretendida = if (alta) Quality.FHD else Quality.HD
         val gravacao = Recorder.Builder()
             .setQualitySelector(
                 QualitySelector.from(pretendida, FallbackStrategy.lowerQualityOrHigherThan(pretendida))
             )
             .setAspectRatio(AspectRatio.RATIO_16_9)
-            .setTargetVideoEncodingBitRate(if (qualidade == "1080") 8_000_000 else 4_500_000)
+            .setTargetVideoEncodingBitRate(if (alta) 8_000_000 else 4_500_000)
             .build()
         val saida = VideoCapture.withOutput(gravacao)
         saida.targetRotation = rotacao
 
+        val proporcao = if (ecra.deitado) Rational(16, 9) else Rational(9, 16)
         val novoGrupo = UseCaseGroup.Builder()
-            .setViewPort(ViewPort.Builder(Rational(16, 9), rotacao).build())
+            .setViewPort(ViewPort.Builder(proporcao, rotacao).build())
             .addUseCase(nova)
             .addUseCase(saida)
             .addEffect(sobreposicao.efeito)
@@ -264,7 +352,7 @@ class MainActivity : ComponentActivity() {
         previsao = nova
         video = saida
         abrirLente(p)
-        aviso.visibility = View.GONE
+        if (ecra.textoAviso.text.startsWith("A aplicação precisa")) ecra.aviso.visibility = View.GONE
         atualizar()
     }
 
@@ -328,13 +416,13 @@ class MainActivity : ComponentActivity() {
         val faixa = atual.faixa(naLarga)
         zoom = zoom.coerceIn(faixa.start, faixa.endInclusive)
         c.cameraControl.setZoomRatio(atual.razao(zoom, naLarga))
-        textoZoom.text = textoDeZoom(zoom)
+        ecra.textoZoom.text = textoDeZoom(zoom)
     }
 
     private fun textoDeZoom(v: Float) = String.format(Locale.US, "%.1f×", v)
 
     /** Toque no valor do zoom: alterna entre o mais aberto e o 1×. */
-    private fun alternarAberto() {
+    override fun zoom() {
         val atual = plano ?: return
         val aberto = max(ZOOM_INICIAL, atual.min)
         ultimaTroca = 0
@@ -347,7 +435,8 @@ class MainActivity : ComponentActivity() {
      */
     override fun dispatchTouchEvent(evento: MotionEvent): Boolean {
         val acao = evento.actionMasked
-        if (evento.pointerCount >= 2 && !aBeliscar) {
+        val semCamaraNoEcra = comando.emModoComando || raiz.findViewWithTag<View>("abertura") != null
+        if (evento.pointerCount >= 2 && !aBeliscar && !semCamaraNoEcra) {
             aBeliscar = true
             distanciaInicial = 0f
             // O botão por baixo do primeiro dedo deixa de contar como toque
@@ -361,7 +450,7 @@ class MainActivity : ComponentActivity() {
         if (evento.pointerCount >= 2 && acao == MotionEvent.ACTION_MOVE) {
             val distancia = hypot(evento.getX(0) - evento.getX(1), evento.getY(0) - evento.getY(1))
             if (distanciaInicial <= 0f) {
-                distanciaInicial = maxOf(distancia, dp(24).toFloat())
+                distanciaInicial = max(distancia, dp(24).toFloat())
                 zoomInicial = zoom
             } else {
                 definirZoom(zoomInicial * distancia / distanciaInicial)
@@ -381,7 +470,7 @@ class MainActivity : ComponentActivity() {
             .setMessage(relatorio)
             .setPositiveButton("Partilhar") { _, _ ->
                 val envio = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, relatorio)
-                startActivity(Intent.createChooser(envio, "Partilhar"))
+                abrirFora(Intent.createChooser(envio, "Partilhar"))
             }
             .setNegativeButton("Fechar", null)
             .setOnDismissListener { ecraInteiro() }
@@ -393,8 +482,8 @@ class MainActivity : ComponentActivity() {
             "A aplicação precisa da câmara para filmar o jogo.\nToque aqui para dar a permissão.",
             fixo = true,
         )
-        aviso.setOnClickListener {
-            startActivity(
+        ecra.textoAviso.setOnClickListener {
+            abrirFora(
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
             )
         }
@@ -402,83 +491,353 @@ class MainActivity : ComponentActivity() {
 
     // ---------- Gravação ----------
 
-    private fun alternarGravacao() {
+    override fun gravar() {
         if (gravador.aGravar) {
             gravador.parar(jogo.nomeFicheiro())
             return
         }
         val saida = video ?: return
+        if (camara == null || comando.emModoComando) return
         try {
-            gravador.iniciar(saida, nome = { jogo.nomeFicheiro() }, aoMudar = ::atualizar) { r ->
-                val mensagem = if (r.nome == null) {
-                    r.aviso.orEmpty()
-                } else {
-                    val pasta = if (Build.VERSION.SDK_INT >= 29) "Filmes/AndebolCast" else "pasta da aplicação"
-                    val tamanho = r.resolucao?.let { " ($it)" }.orEmpty()
-                    listOfNotNull(r.aviso, "Vídeo guardado em $pasta$tamanho:", r.nome).joinToString("\n")
-                }
-                mostrarAviso(mensagem)
-            }
+            marcas.clear()
+            ecra.aviso.visibility = View.GONE
+            gravador.iniciar(saida, nome = { jogo.nomeFicheiro() }, aoMudar = ::atualizar, aoTerminar = ::terminou)
+            aplicarProporcao()
         } catch (e: Exception) {
             Log.e("AndebolCast", "Não foi possível gravar", e)
             mostrarAviso("Não foi possível gravar: ${e.message}")
         }
     }
 
-    private fun mostrarAviso(mensagem: String, fixo: Boolean = false) {
+    private fun terminou(r: VideoGuardado) {
+        val pedidos = marcas.toList()
+        marcas.clear()
+        if (isDestroyed) return
+        aplicarProporcao()
+        if (porReligar) religarCamara()
+        val mensagem = if (r.nome == null) {
+            r.aviso.orEmpty()
+        } else {
+            val pasta = if (Build.VERSION.SDK_INT >= 29) "Filmes/AndebolCast" else "pasta da aplicação"
+            val tamanho = r.resolucao?.let { " ($it)" }.orEmpty()
+            listOfNotNull(r.aviso, "Vídeo guardado em $pasta$tamanho:", r.nome).joinToString("\n")
+        }
+        val origem = r.uri
+        if (pedidos.isEmpty() || origem == null || r.nome == null) {
+            mostrarAviso(mensagem, video = origem.takeIf { r.nome != null })
+            return
+        }
+        mostrarAviso("$mensagem\n⭐ A criar ${pedidos.size} destaque(s)…", fixo = true, video = origem)
+        val criador = destaques
+        trabalhos.execute {
+            val criados = pedidos.count { criador.cortar(origem, it) }
+            relogio.post {
+                if (isDestroyed) return@post
+                val falharam = pedidos.size - criados
+                var resultado = "$mensagem\n⭐ $criados destaque(s) guardado(s)"
+                if (falharam > 0) resultado += " ($falharam falhou)"
+                mostrarAviso(resultado, video = origem)
+                contarDestaques()
+            }
+        }
+    }
+
+    /** Abre outra aplicação, sem fazer fechar a janela por engano durante a gravação. */
+    private fun abrirFora(intencao: Intent) {
+        if (gravador.aGravar) {
+            mostrarAviso("Pare primeiro a gravação: abrir outra janela terminava o vídeo.")
+            return
+        }
+        try {
+            startActivity(intencao)
+        } catch (e: ActivityNotFoundException) {
+            mostrarAviso("Não há nenhuma aplicação para abrir isto.")
+        }
+    }
+
+    private fun verVideo(uri: Uri) {
+        if (uri.scheme == "file") {
+            mostrarAviso("Abra o vídeo na pasta da aplicação.")
+            return
+        }
+        abrirFora(
+            Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+        )
+    }
+
+    private fun partilharVideo(uri: Uri) {
+        if (uri.scheme == "file") {
+            mostrarAviso("Partilhe o vídeo a partir da pasta da aplicação.")
+            return
+        }
+        val envio = Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        envio.clipData = ClipData.newRawUri("", uri)
+        abrirFora(Intent.createChooser(envio, "Partilhar vídeo"))
+    }
+
+    private fun mostrarAviso(mensagem: String, fixo: Boolean = false, video: Uri? = null) {
         relogio.removeCallbacks(esconderAviso)
-        aviso.setOnClickListener { aviso.visibility = View.GONE }
-        aviso.text = mensagem
-        aviso.visibility = View.VISIBLE
-        if (!fixo) relogio.postDelayed(esconderAviso, 6000)
+        ecra.textoAviso.setOnClickListener { ecra.aviso.visibility = View.GONE }
+        ecra.textoAviso.text = mensagem
+        val comBotoes = video != null && video.scheme != "file"
+        ecra.accoesDoAviso.visibility = if (comBotoes) View.VISIBLE else View.GONE
+        if (video != null) {
+            ecra.botaoVer.setOnClickListener { verVideo(video) }
+            ecra.botaoPartilhar.setOnClickListener { partilharVideo(video) }
+        }
+        ecra.aviso.visibility = View.VISIBLE
+        if (!fixo) relogio.postDelayed(esconderAviso, if (comBotoes) 15_000 else 6_000)
+    }
+
+    // ---------- Destaques ----------
+
+    private fun destaqueADecorrer() = gravador.aGravar &&
+        marcas.lastOrNull()?.let { gravador.duracaoMs < it.instanteMs + Marca.DEPOIS } == true
+
+    override fun destaque() {
+        if (!definicoes.destaques || destaqueADecorrer()) return
+        if (!gravador.aGravar) {
+            mostrarAviso("O destaque é cortado do vídeo do jogo: comece primeiro a gravar.")
+            return
+        }
+        marcas.add(Marca(gravador.duracaoMs, jogo.nomeDestaque()))
+        atualizar()
+    }
+
+    private fun contarDestaques() {
+        trabalhos.execute {
+            val n = runCatching { destaques.listar().size }.getOrDefault(0)
+            relogio.post {
+                if (isDestroyed) return@post
+                destaquesGuardados = n
+                atualizar()
+            }
+        }
+    }
+
+    override fun verDestaques() {
+        EcraDestaques(
+            this, destaques, marcas.size,
+            ver = { verVideo(it.uri) },
+            partilhar = { partilharVideo(it.uri) },
+            aoApagar = ::contarDestaques,
+            aoFechar = ::ecraInteiro,
+        ).mostrar()
+    }
+
+    // ---------- Equipas ----------
+
+    private fun lerTexto(uri: Uri): String? = runCatching {
+        contentResolver.openInputStream(uri)!!.use { entrada ->
+            // Um ficheiro de equipas nunca é grande
+            val dados = java.io.ByteArrayOutputStream()
+            val bloco = ByteArray(64 * 1024)
+            while (dados.size() < 5_000_000) {
+                val lidos = entrada.read(bloco)
+                if (lidos < 0) break
+                dados.write(bloco, 0, lidos)
+            }
+            dados.toString("UTF-8")
+        }
+    }.getOrNull()
+
+    /** As janelas de ficheiros tiram a aplicação da frente, o que terminaria o vídeo. */
+    private fun comFicheiros(acao: () -> Unit) {
+        if (gravador.aGravar) {
+            ecraEquipas?.estado("Pare primeiro a gravação para escolher ficheiros.", false)
+            return
+        }
+        runCatching(acao).onFailure { ecraEquipas?.estado("Não foi possível abrir os ficheiros.", false) }
+    }
+
+    override fun equipas() {
+        ecraEquipas = EcraEquipas(
+            this, equipas, jogo, ::mudou,
+            pedirLogo = { comFicheiros { escolherLogo.launch("image/*") } },
+            pedirExportacao = { comFicheiros { criarFicheiro.launch("equipas-andebolcast.json") } },
+            pedirImportacao = {
+                comFicheiros {
+                    abrirFicheiro.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                }
+            },
+            aoFechar = {
+                ecraEquipas = null
+                ecraInteiro()
+            },
+        ).also { it.mostrar() }
+    }
+
+    // ---------- Comando por outro telemóvel ----------
+
+    override fun comando() {
+        comando.receber()
+        ecraComando = EcraComando(this, comando, ::comandarOutro) {
+            ecraComando = null
+            ecraInteiro()
+        }.also { it.mostrar() }
+        atualizar()
+    }
+
+    private fun comandoMudou() {
+        ecraComando?.atualizar()
+        atualizar()
+    }
+
+    private fun receber(pedido: Pedido) {
+        when (pedido) {
+            is Pedido.Golo -> golo(pedido.lado, pedido.diferenca)
+            is Pedido.Exclusao -> excluir(pedido.lado)
+            Pedido.Tempo -> tempo()
+            Pedido.Parte -> parte()
+            Pedido.Gravacao -> gravar()
+            Pedido.Destaque -> destaque()
+        }
+    }
+
+    private fun comandarOutro(codigo: String) {
+        if (gravador.aGravar) {
+            mostrarAviso("Pare primeiro a gravação.")
+            return
+        }
+        comando.terminar()
+        comando.comandar(codigo)
+        fornecedor?.unbindAll()
+        camara = null
+        voltar.isEnabled = true
+        aplicarProporcao()
+        atualizar()
+    }
+
+    private fun sairDoComando() {
+        if (!comando.emModoComando) return
+        comando.fechar()
+        voltar.isEnabled = false
+        aplicarProporcao()
+        ecraInteiro()
+        if (fornecedor == null) ligarCamara() else religarCamara()
+        atualizar()
+    }
+
+    // ---------- Jogo ----------
+
+    override fun golo(lado: Lado, diferenca: Int) {
+        jogo.golo(lado, diferenca)
+        mudou()
+    }
+
+    override fun excluir(lado: Lado) {
+        if (jogo.excluir(lado, SystemClock.elapsedRealtime())) mudou()
+    }
+
+    override fun anularExclusao(lado: Lado, indice: Int) {
+        jogo.anularExclusao(lado, indice)
+        mudou()
+    }
+
+    override fun tempo() {
+        jogo.alternar(SystemClock.elapsedRealtime())
+        mudou()
+    }
+
+    override fun parte() {
+        jogo.proximaParte()
+        mudou()
+    }
+
+    override fun reiniciarTempo() {
+        confirmar(
+            "Reiniciar o tempo?", "O cronómetro volta a 00:00. O resultado mantém-se.",
+            "Reiniciar tempo", ::ecraInteiro,
+        ) {
+            jogo.reiniciarTempo()
+            mudou()
+        }
+    }
+
+    override fun som() {
+        gravador.semSom = !gravador.semSom
+        atualizar()
+    }
+
+    override fun mostrarOuEsconder() {
+        comandosVisiveis = !comandosVisiveis
+        ecra.mostrarComandos(comandosVisiveis)
+    }
+
+    override fun opcoes() {
+        val textoDoZoom = plano?.let {
+            "Zoom: ${textoDeZoom(it.min)} a ${textoDeZoom(it.max)} (com dois dedos)"
+        }
+        EcraOpcoes(
+            this, jogo, definicoes, gravador.aGravar, textoDoZoom, ::mostrarCamaras,
+            aoGuardar = { mudouCamara ->
+                mudou()
+                if (mudouCamara && !gravador.aGravar) {
+                    aplicarProporcao()
+                    religarCamara()
+                }
+            },
+            aoFechar = ::ecraInteiro,
+        ).mostrar()
     }
 
     // ---------- Estado ----------
 
+    /** Atualiza o marcador do vídeo, os botões e o comando remoto. */
     private fun atualizar() {
         sobreposicao.quadro = jogo.quadro()
-        botaoTempo.text = when {
+        val e = ecra
+        e.botaoTempo.text = when {
             jogo.aContar -> "⏸ PAUSAR"
             jogo.segundos > 0 -> "▶ RETOMAR"
             else -> "▶ INICIAR"
         }
-        pintar(botaoTempo, if (jogo.aContar) LARANJA else VERDE)
-        botaoParte.text = Jogo.PARTES[jogo.parte]
-        botaoGravar.text = if (gravador.aGravar) "■ REC ${Jogo.formatar(gravador.segundos.toInt())}" else "● GRAVAR"
-        pintar(botaoGravar, if (gravador.aGravar) VERMELHO else ESCURO)
-        botaoGravar.isEnabled = video != null
-        botaoGravar.alpha = if (video != null) 1f else 0.5f
-        botaoSom.visibility =
-            if (temPermissao(Manifest.permission.RECORD_AUDIO) && comandosVisiveis) View.VISIBLE else View.GONE
-        botaoSom.text = if (gravador.semSom) "🔇 SEM SOM" else "🎤"
-        pintar(botaoSom, if (gravador.semSom) VERMELHO else ESCURO)
-        golosCasa.text = "+1\n${jogo.casa.nome}"
-        golosFora.text = "+1\n${jogo.fora.nome}"
-        pintar(golosCasa, jogo.casa.cor)
-        pintar(golosFora, jogo.fora.cor)
-        golosCasa.setTextColor(corDoTexto(jogo.casa.cor))
-        golosFora.setTextColor(corDoTexto(jogo.fora.cor))
-        mostrarExclusoes(exclusoesCasa, Lado.CASA)
-        mostrarExclusoes(exclusoesFora, Lado.FORA)
-    }
+        e.botaoTempo.pintar(if (jogo.aContar) LARANJA else VERDE)
+        e.botaoParte.text = Jogo.PARTES[jogo.parte]
+        e.botaoGravar.text =
+            if (gravador.aGravar) "■ REC ${Jogo.formatar(gravador.segundos.toInt())}" else "● GRAVAR"
+        e.botaoGravar.pintar(if (gravador.aGravar) VERMELHO else ESCURO)
+        e.botaoGravar.isEnabled = camara != null
+        e.botaoGravar.alpha = if (camara != null) 1f else 0.5f
+        e.botaoSom.visibility =
+            if (temPermissao(Manifest.permission.RECORD_AUDIO)) View.VISIBLE else View.GONE
+        e.botaoSom.text = when {
+            !gravador.semSom -> "🎤"
+            e.deitado -> "🔇 SEM SOM"
+            else -> "🔇"
+        }
+        e.botaoSom.pintar(if (gravador.semSom) VERMELHO else ESCURO)
+        e.textoZoom.text = textoDeZoom(zoom)
 
-    private fun mostrarExclusoes(caixa: LinearLayout, lado: Lado) {
-        val lista = jogo.equipa(lado).exclusoes
-        while (caixa.childCount > lista.size) caixa.removeViewAt(caixa.childCount - 1)
-        while (caixa.childCount < lista.size) {
-            val indice = caixa.childCount
-            val ficha = botao("", "exclusao-${lado.name.lowercase()}-$indice", AMARELO) {
-                jogo.anularExclusao(lado, indice)
-                mudou()
-            }
-            ficha.setTextColor(Color.BLACK)
-            ficha.minHeight = dp(30)
-            ficha.textSize = 12f
-            caixa.addView(ficha, margens(WRAP_CONTENT, WRAP_CONTENT))
+        val aDecorrer = destaqueADecorrer()
+        e.botaoDestaque.visibility = if (definicoes.destaques) View.VISIBLE else View.GONE
+        e.botaoDestaque.text = if (aDecorrer) {
+            val falta = marcas.last().instanteMs + Marca.DEPOIS - gravador.duracaoMs
+            "⭐ A gravar ${(falta + 999) / 1000}s"
+        } else {
+            "⭐ DESTAQUE"
         }
-        lista.forEachIndexed { i, s ->
-            (caixa.getChildAt(i) as TextView).text = "2' ${Jogo.formatar(s)}  ✕"
+        e.botaoDestaque.alpha = if (gravador.aGravar && !aDecorrer) 1f else 0.65f
+        val quantos = destaquesGuardados + marcas.size
+        e.botaoDestaques.text = "🎞 $quantos"
+        e.botaoDestaques.visibility = if (definicoes.destaques || quantos > 0) View.VISIBLE else View.GONE
+        e.botaoComando.pintar(if (comando.ligados > 0) VERDE else ESCURO)
+
+        for ((botao, equipa) in listOf(e.golosCasa to jogo.casa, e.golosFora to jogo.fora)) {
+            botao.text = "+1\n${equipa.nome}"
+            botao.pintar(equipa.cor)
+            botao.setTextColor(corDoTexto(equipa.cor))
         }
+        e.mostrarExclusoes(Lado.CASA, jogo.casa.exclusoes)
+        e.mostrarExclusoes(Lado.FORA, jogo.fora.exclusoes)
+
+        comando.publicar(
+            Protocolo.estado(
+                jogo, gravador.aGravar, gravador.aGravar && definicoes.destaques && !aDecorrer, aDecorrer,
+            ),
+        )
     }
 
     private fun mudou() {
@@ -486,331 +845,5 @@ class MainActivity : ComponentActivity() {
         guardar()
     }
 
-    private fun guardar() {
-        val e = getSharedPreferences("jogo", Context.MODE_PRIVATE).edit()
-        for ((chave, equipa) in listOf("casa" to jogo.casa, "fora" to jogo.fora)) {
-            e.putString("$chave.nome", equipa.nome)
-            e.putInt("$chave.cor", equipa.cor)
-            e.putInt("$chave.golos", equipa.golos)
-            e.putString("$chave.logo", equipa.logo)
-            e.putString("$chave.exclusoes", equipa.exclusoes.joinToString(","))
-        }
-        e.putInt("parte", jogo.parte)
-        e.putInt("segundos", jogo.segundos)
-        e.putString("posicao", jogo.posicao.name)
-        e.putString("qualidade", qualidade)
-        e.apply()
-    }
-
-    /** O cronómetro recomeça sempre em pausa. */
-    private fun carregar() {
-        val d = getSharedPreferences("jogo", Context.MODE_PRIVATE)
-        for ((chave, equipa) in listOf("casa" to jogo.casa, "fora" to jogo.fora)) {
-            equipa.nome = d.getString("$chave.nome", null) ?: equipa.nome
-            equipa.cor = d.getInt("$chave.cor", equipa.cor)
-            equipa.golos = d.getInt("$chave.golos", 0)
-            equipa.logo = d.getString("$chave.logo", "").orEmpty()
-            equipa.exclusoes = d.getString("$chave.exclusoes", "").orEmpty()
-                .split(",").mapNotNull { it.toIntOrNull() }
-        }
-        jogo.parte = d.getInt("parte", 0).coerceIn(0, Jogo.PARTES.lastIndex)
-        jogo.segundos = d.getInt("segundos", 0)
-        jogo.posicao = Posicao.entries.firstOrNull { it.name == d.getString("posicao", null) }
-            ?: Posicao.CIMA_ESQUERDA
-        qualidade = d.getString("qualidade", null) ?: "720"
-    }
-
-    // ---------- Ecrã ----------
-
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).roundToInt()
-
-    private fun pintar(v: View, cor: Int) {
-        v.background = GradientDrawable().apply {
-            setColor(cor)
-            cornerRadius = dp(10).toFloat()
-            setStroke(dp(1), 0x40FFFFFF)
-        }
-    }
-
-    private fun corDoTexto(fundo: Int): Int {
-        val luz = 0.299 * Color.red(fundo) + 0.587 * Color.green(fundo) + 0.114 * Color.blue(fundo)
-        return if (luz > 160) Color.BLACK else Color.WHITE
-    }
-
-    private fun botao(texto: String, marca: String, cor: Int = ESCURO, acao: () -> Unit) =
-        TextView(this).apply {
-            text = texto
-            tag = marca
-            setTextColor(Color.WHITE)
-            textSize = 14f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            minWidth = dp(44)
-            minHeight = dp(44)
-            setPadding(dp(12), dp(4), dp(12), dp(4))
-            pintar(this, cor)
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { acao() }
-        }
-
-    private fun margens(w: Int, h: Int) =
-        LinearLayout.LayoutParams(w, h).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }
-
-    private fun linha(vararg filhos: View) = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        for (f in filhos) addView(f, f.layoutParams ?: margens(WRAP_CONTENT, WRAP_CONTENT))
-    }
-
-    private fun coluna(alinhamento: Int, vararg filhos: View) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = alinhamento
-        for (f in filhos) addView(f, margens(WRAP_CONTENT, WRAP_CONTENT))
-    }
-
-    private fun no(local: Int) =
-        FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, local).apply {
-            setMargins(dp(8), dp(8), dp(8), dp(8))
-        }
-
-    private fun construirEcra(): View {
-        val raiz = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-
-        imagem = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FIT_CENTER }
-        raiz.addView(imagem, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-
-        comandos = FrameLayout(this)
-        raiz.addView(comandos, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        // Afasta os botões do recorte da câmara frontal
-        ViewCompat.setOnApplyWindowInsetsListener(comandos) { v, insets ->
-            val m = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
-            v.setPadding(m.left, m.top, m.right, m.bottom)
-            insets
-        }
-
-        // Em cima, à direita: zoom, parte, opções, microfone e gravação
-        textoZoom = botao(textoDeZoom(ZOOM_INICIAL), "zoom") { alternarAberto() }
-        textoZoom.setTextColor(AMARELO)
-        botaoParte = botao("", "parte") {
-            jogo.proximaParte()
-            mudou()
-        }
-        val opcoes = botao("⚙", "opcoes") { abrirOpcoes() }
-        botaoSom = botao("🎤", "som") {
-            gravador.semSom = !gravador.semSom
-            atualizar()
-        }
-        botaoGravar = botao("● GRAVAR", "gravar") { alternarGravacao() }
-
-        val topo = coluna(Gravity.END, linha(textoZoom, botaoParte, opcoes, botaoSom, botaoGravar))
-        comandos.addView(topo, no(Gravity.TOP or Gravity.END))
-
-        // Em baixo, aos lados: golos e exclusões de cada equipa
-        fun equipa(lado: Lado): Pair<View, Pair<TextView, LinearLayout>> {
-            val nome = lado.name.lowercase()
-            val lista = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            val excluir = botao("⏱ +2 MIN", "excluir-$nome", AMARELO) {
-                if (jogo.excluir(lado, SystemClock.elapsedRealtime())) mudou()
-            }
-            excluir.setTextColor(Color.BLACK)
-            val mais = botao("+1", "mais-$nome") {
-                jogo.golo(lado, 1)
-                mudou()
-            }
-            mais.minWidth = dp(110)
-            mais.minHeight = dp(64)
-            val menos = botao("-1", "menos-$nome") {
-                jogo.golo(lado, -1)
-                mudou()
-            }
-            menos.minHeight = dp(64)
-            val casa = lado == Lado.CASA
-            val teclas = if (casa) linha(mais, menos) else linha(menos, mais)
-            val bloco = coluna(if (casa) Gravity.START else Gravity.END, lista, excluir, teclas)
-            return bloco to (mais to lista)
-        }
-        val (blocoCasa, casa) = equipa(Lado.CASA)
-        val (blocoFora, fora) = equipa(Lado.FORA)
-        golosCasa = casa.first
-        exclusoesCasa = casa.second
-        golosFora = fora.first
-        exclusoesFora = fora.second
-        comandos.addView(blocoCasa, no(Gravity.BOTTOM or Gravity.START))
-        comandos.addView(blocoFora, no(Gravity.BOTTOM or Gravity.END))
-
-        // Em baixo, ao centro: cronómetro
-        botaoTempo = botao("▶ INICIAR", "tempo", VERDE) {
-            jogo.alternar(SystemClock.elapsedRealtime())
-            mudou()
-        }
-        botaoTempo.minWidth = dp(150)
-        botaoTempo.minHeight = dp(52)
-        val reiniciar = botao("↺", "reiniciar") {
-            confirmar("Reiniciar o tempo?", "O cronómetro volta a 00:00. O resultado mantém-se.", "Reiniciar tempo") {
-                jogo.reiniciarTempo()
-                mudou()
-            }
-        }
-        val olho = botao("👁", "olho") { alternarComandos() }
-        // Numa só linha, para não tapar o marcador quando está em baixo
-        val centro = linha(reiniciar, botaoTempo, olho)
-        comandos.addView(centro, no(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
-
-        escondiveis.addAll(listOf(topo, blocoCasa, blocoFora, botaoTempo, reiniciar))
-
-        aviso = TextView(this).apply {
-            tag = "aviso"
-            setTextColor(Color.WHITE)
-            textSize = 15f
-            gravity = Gravity.CENTER
-            setPadding(dp(18), dp(12), dp(18), dp(12))
-            pintar(this, 0xF20F172A.toInt())
-            visibility = View.GONE
-        }
-        comandos.addView(aviso, no(Gravity.CENTER))
-        return raiz
-    }
-
-    /** Esconde os botões para se ver a imagem toda; o 👁 volta a mostrá-los. */
-    private fun alternarComandos() {
-        comandosVisiveis = !comandosVisiveis
-        for (v in escondiveis) v.visibility = if (comandosVisiveis) View.VISIBLE else View.INVISIBLE
-        atualizar()
-    }
-
-    private fun confirmar(titulo: String, texto: String, sim: String, acao: () -> Unit) {
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-            .setTitle(titulo)
-            .setMessage(texto)
-            .setPositiveButton(sim) { _, _ -> acao() }
-            .setNegativeButton("Cancelar", null)
-            .setOnDismissListener { ecraInteiro() }
-            .show()
-    }
-
-    private fun abrirOpcoes() {
-        val contexto = android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)
-        val conteudo = LinearLayout(contexto).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(8))
-        }
-        fun titulo(t: String) = TextView(contexto).apply {
-            text = t
-            setTextColor(AMARELO)
-            setPadding(0, dp(12), 0, dp(4))
-        }
-
-        fun campos(rotulo: String, equipa: Equipa): Pair<EditText, () -> Int> {
-            conteudo.addView(titulo(rotulo))
-            val nome = EditText(contexto).apply {
-                setText(equipa.nome)
-                tag = "nome-$rotulo"
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
-                imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-                filters = arrayOf(InputFilter.LengthFilter(Jogo.MAXIMO_NOME))
-                setSingleLine()
-            }
-            conteudo.addView(nome)
-            var cor = equipa.cor
-            val amostras = LinearLayout(contexto)
-            fun marcar() {
-                for (i in CORES.indices) {
-                    amostras.getChildAt(i).background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(CORES[i])
-                        setStroke(dp(if (CORES[i] == cor) 4 else 1), if (CORES[i] == cor) AMARELO else Color.GRAY)
-                    }
-                }
-            }
-            for (c in CORES) {
-                val amostra = View(contexto).apply {
-                    setOnClickListener {
-                        cor = c
-                        marcar()
-                    }
-                }
-                amostras.addView(amostra, margens(dp(32), dp(32)))
-            }
-            marcar()
-            conteudo.addView(amostras)
-            return nome to { cor }
-        }
-        val casa = campos("Equipa da casa", jogo.casa)
-        val fora = campos("Equipa de fora", jogo.fora)
-
-        conteudo.addView(titulo("Qualidade do vídeo"))
-        val escolhas = RadioGroup(contexto).apply { orientation = RadioGroup.HORIZONTAL }
-        val opcoesQualidade = listOf("720", "1080").map { q ->
-            RadioButton(contexto).apply {
-                id = View.generateViewId()
-                text = "${q}p"
-                tag = "qualidade-$q"
-                isEnabled = !gravador.aGravar
-                escolhas.addView(this)
-                if (q == qualidade) escolhas.check(id)
-            }
-        }
-        conteudo.addView(escolhas)
-        plano?.let { atual ->
-            conteudo.addView(TextView(contexto).apply {
-                text = "Zoom: ${textoDeZoom(atual.min)} a ${textoDeZoom(atual.max)} (com dois dedos)"
-                tag = "limites-zoom"
-                setPadding(0, dp(6), 0, dp(4))
-            })
-            conteudo.addView(
-                botao("Informação das câmaras", "info-camaras") { mostrarCamaras() },
-                margens(WRAP_CONTENT, WRAP_CONTENT),
-            )
-        }
-
-        conteudo.addView(titulo("Posição do marcador"))
-        val posicao = Spinner(contexto).apply {
-            adapter = ArrayAdapter(
-                contexto,
-                android.R.layout.simple_spinner_dropdown_item,
-                Posicao.entries.map { it.titulo },
-            )
-            setSelection(jogo.posicao.ordinal)
-        }
-        conteudo.addView(posicao)
-
-        var dialogo: AlertDialog? = null
-        val novo = botao("Novo jogo (zerar resultado e tempo)", "novo-jogo", VERMELHO) {
-            confirmar("Começar um novo jogo?", "O resultado, o tempo e as exclusões voltam a zero.", "Novo jogo") {
-                jogo.novoJogo()
-                mudou()
-                dialogo?.dismiss()
-            }
-        }
-        conteudo.addView(novo, margens(WRAP_CONTENT, WRAP_CONTENT))
-
-        dialogo = AlertDialog.Builder(contexto)
-            .setTitle("Opções")
-            .setView(ScrollView(contexto).apply { addView(conteudo) })
-            .setPositiveButton("Guardar") { _, _ ->
-                fun aplicar(equipa: Equipa, c: Pair<EditText, () -> Int>) {
-                    val nome = c.first.text.toString().trim()
-                    if (nome.isNotEmpty()) {
-                        if (nome != equipa.nome) equipa.logo = ""
-                        equipa.nome = nome
-                    }
-                    equipa.cor = c.second()
-                }
-                aplicar(jogo.casa, casa)
-                aplicar(jogo.fora, fora)
-                jogo.posicao = Posicao.entries[posicao.selectedItemPosition]
-                val nova = if (opcoesQualidade[1].isChecked) "1080" else "720"
-                val mudouQualidade = nova != qualidade && !gravador.aGravar
-                if (mudouQualidade) qualidade = nova
-                mudou()
-                if (mudouQualidade) fornecedor?.let { p ->
-                    runCatching { associar(p) }
-                        .onFailure { mostrarAviso("Não foi possível mudar a qualidade: ${it.message}") }
-                }
-            }
-            .setNegativeButton("Cancelar", null)
-            .setOnDismissListener { ecraInteiro() }
-            .show()
-    }
+    private fun guardar() = memoria.guardar(jogo, definicoes)
 }

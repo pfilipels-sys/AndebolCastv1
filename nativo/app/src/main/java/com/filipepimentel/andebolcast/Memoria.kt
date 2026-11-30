@@ -1,0 +1,62 @@
+package com.filipepimentel.andebolcast
+
+import android.content.Context
+
+enum class Proporcao(val titulo: String) {
+    AUTOMATICA("Automática"),
+    HORIZONTAL("16:9 ao baixo"),
+    VERTICAL("9:16 ao alto"),
+}
+
+data class Definicoes(
+    var qualidade: String = "720",
+    var proporcao: Proporcao = Proporcao.AUTOMATICA,
+    var destaques: Boolean = true,
+)
+
+/** Guarda o jogo e as opções no telemóvel. */
+class Memoria(contexto: Context) {
+    private val dados = contexto.getSharedPreferences("jogo", Context.MODE_PRIVATE)
+
+    fun guardar(jogo: Jogo, definicoes: Definicoes) {
+        val e = dados.edit()
+        for ((chave, equipa) in listOf("casa" to jogo.casa, "fora" to jogo.fora)) {
+            e.putString("$chave.nome", equipa.nome)
+            e.putInt("$chave.cor", equipa.cor)
+            e.putInt("$chave.golos", equipa.golos)
+            e.putString("$chave.logo", equipa.logo)
+            e.putString("$chave.exclusoes", equipa.exclusoes.joinToString(","))
+        }
+        e.putInt("parte", jogo.parte)
+        e.putInt("segundos", jogo.segundos)
+        e.putString("posicao", jogo.posicao.name)
+        e.putBoolean("emblema", jogo.mostrarEmblema)
+        e.putString("qualidade", definicoes.qualidade)
+        e.putString("proporcao", definicoes.proporcao.name)
+        e.putBoolean("destaques", definicoes.destaques)
+        e.apply()
+    }
+
+    /** O cronómetro recomeça sempre em pausa. */
+    fun carregar(jogo: Jogo): Definicoes {
+        for ((chave, equipa) in listOf("casa" to jogo.casa, "fora" to jogo.fora)) {
+            equipa.nome = dados.getString("$chave.nome", null) ?: equipa.nome
+            equipa.cor = dados.getInt("$chave.cor", equipa.cor)
+            equipa.golos = dados.getInt("$chave.golos", 0)
+            equipa.logo = dados.getString("$chave.logo", "").orEmpty()
+            equipa.exclusoes = dados.getString("$chave.exclusoes", "").orEmpty()
+                .split(",").mapNotNull { it.toIntOrNull() }
+        }
+        jogo.parte = dados.getInt("parte", 0).coerceIn(0, Jogo.PARTES.lastIndex)
+        jogo.segundos = dados.getInt("segundos", 0)
+        jogo.posicao = Posicao.entries.firstOrNull { it.name == dados.getString("posicao", null) }
+            ?: Posicao.CIMA_ESQUERDA
+        jogo.mostrarEmblema = dados.getBoolean("emblema", true)
+        return Definicoes(
+            qualidade = dados.getString("qualidade", null) ?: "720",
+            proporcao = Proporcao.entries.firstOrNull { it.name == dados.getString("proporcao", null) }
+                ?: Proporcao.AUTOMATICA,
+            destaques = dados.getBoolean("destaques", true),
+        )
+    }
+}

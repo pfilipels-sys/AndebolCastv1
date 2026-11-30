@@ -64,8 +64,11 @@ class Marcador(private val emblema: Bitmap? = null) {
             Posicao.CIMA_CENTRO, Posicao.BAIXO_CENTRO -> (cw - total) / 2
             Posicao.CIMA_DIREITA -> cw - total - margem
         }
-        // Em baixo fica acima dos botões do cronómetro
-        var y = if (q.posicao.emBaixo) ch - alturaCaixa - px(112) else px(58)
+        // Fica afastado dos botões: ao alto estes ocupam mais altura
+        val aoAlto = ch > cw
+        val deBaixo = if (aoAlto) max(px(112), ch * 0.24f) else px(112)
+        val deCima = if (aoAlto) max(px(58), ch * 0.13f) else px(58)
+        var y = if (q.posicao.emBaixo) ch - alturaCaixa - deBaixo else deCima
         x = max(8f, x)
         y = max(8f, min(ch - alturaCaixa - px(8), y))
         val inicioEmblema = x

@@ -43,6 +43,9 @@ class Gravador(private val contexto: Context) {
 
     var segundos = 0L
         private set
+    /** Duração já gravada, para saber onde cortar os destaques. */
+    var duracaoMs = 0L
+        private set
     val aGravar get() = gravacao != null
     val temSom get() = comSom
 
@@ -84,12 +87,14 @@ class Gravador(private val contexto: Context) {
         if (comSom) pedido = pedido.withAudioEnabled()
 
         segundos = 0
+        duracaoMs = 0
         nomeFinal = null
         nomeAtual = nome
         gravacao = pedido.start(ContextCompat.getMainExecutor(contexto)) { evento ->
             when (evento) {
                 is VideoRecordEvent.Status -> {
-                    val s = evento.recordingStats.recordedDurationNanos / 1_000_000_000
+                    duracaoMs = evento.recordingStats.recordedDurationNanos / 1_000_000
+                    val s = duracaoMs / 1000
                     if (s != segundos) {
                         segundos = s
                         aoMudar()
@@ -129,12 +134,13 @@ class Gravador(private val contexto: Context) {
         }
         // Se a gravação parou sozinha, usa o resultado deste momento
         val base = nomeFinal ?: nomeAtual()
-        val nome = if (Build.VERSION.SDK_INT >= 29) {
-            renomearNaGaleria(uri, base) ?: "$provisorio.mp4"
-        } else {
-            renomearFicheiro(uri, base)
+        if (Build.VERSION.SDK_INT >= 29) {
+            val nome = renomearNaGaleria(uri, base) ?: "$provisorio.mp4"
+            return VideoGuardado(nome, uri, aviso, resolucaoDe(uri))
         }
-        return VideoGuardado(nome, uri, aviso, resolucaoDe(uri))
+        val ficheiro = renomearFicheiro(uri, base)
+        val novo = Uri.fromFile(ficheiro)
+        return VideoGuardado(ficheiro.name, novo, aviso, resolucaoDe(novo))
     }
 
     private fun resolucaoDe(uri: Uri): String? = runCatching {
@@ -143,7 +149,14 @@ class Gravador(private val contexto: Context) {
             leitor.setDataSource(contexto, uri)
             val largura = leitor.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
             val altura = leitor.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
-            if (largura != null && altura != null) "$largura×$altura" else null
+            // Alguns telemóveis guardam o vídeo deitado com a indicação de o rodar
+            val rotacao = leitor.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
+            val rodado = rotacao == "90" || rotacao == "270"
+            when {
+                largura == null || altura == null -> null
+                rodado -> "$altura×$largura"
+                else -> "$largura×$altura"
+            }
         } finally {
             leitor.release()
         }
@@ -164,11 +177,11 @@ class Gravador(private val contexto: Context) {
             ?.use { if (it.moveToFirst()) it.getString(0) else null }
     }
 
-    private fun renomearFicheiro(uri: Uri, base: String): String {
+    private fun renomearFicheiro(uri: Uri, base: String): File {
         val origem = File(requireNotNull(uri.path))
         var n = 1
         var destino = File(origem.parentFile, candidato(base, n))
         while (destino.exists()) destino = File(origem.parentFile, candidato(base, ++n))
-        return if (origem.renameTo(destino)) destino.name else origem.name
+        return if (origem.renameTo(destino)) destino else origem
     }
 }

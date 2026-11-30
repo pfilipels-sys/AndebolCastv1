@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head><meta charset="utf-8"><title>Ligação do comando</title></head>
+<body>
+<script src="peerjs.min.js"></script>
+<script>
+  // O telemóvel que filma: recebe os pedidos dos comandos e envia-lhes o estado do jogo
+  var codigo = new URLSearchParams(location.search).get('codigo');
+  var ligacoes = [];
+  var estado = null;
+
+  function enviar(conn) {
+    if (conn.open && estado) conn.send({ type: 'state', payload: estado });
+  }
+  function publicar(novo) {
+    estado = novo;
+    ligacoes.forEach(enviar);
+  }
+  function contar() {
+    Ponte.ligacoes(ligacoes.filter(function (c) { return c.open; }).length);
+  }
+
+  if (typeof Peer === 'undefined') {
+    Ponte.estado('ligação indisponível');
+  } else {
+    var peer = new Peer('casfm-hc-' + codigo);
+    peer.on('open', function () { Ponte.estado('pronto'); });
+    peer.on('connection', function (conn) {
+      ligacoes.push(conn);
+      conn.on('open', function () { enviar(conn); contar(); });
+      conn.on('data', function (msg) {
+        if (!msg || !msg.action) return;
+        Ponte.comando(JSON.stringify(msg));
+        // Responde sempre, mesmo que o pedido não mude nada
+        setTimeout(function () { enviar(conn); }, 150);
+      });
+      conn.on('close', function () {
+        ligacoes = ligacoes.filter(function (c) { return c !== conn; });
+        contar();
+      });
+    });
+    peer.on('disconnected', function () {
+      // Falha passageira do servidor: tenta voltar com o mesmo código
+      setTimeout(function () { if (!peer.destroyed) peer.reconnect(); }, 3000);
+    });
+    peer.on('error', function (erro) {
+      if (!peer.open) Ponte.estado(String(erro.type || erro));
+    });
+  }
+</script>
+</body>
+</html>

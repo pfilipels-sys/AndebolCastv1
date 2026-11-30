@@ -1,11 +1,13 @@
 package com.filipepimentel.andebolcast
 
 import android.Manifest
+import android.content.ContentUris
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.media.MediaMetadataRetriever
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Base64
@@ -13,6 +15,7 @@ import android.util.Log
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
+import android.webkit.WebView
 import android.widget.TextView
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -20,9 +23,14 @@ import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.action.ViewActions.replaceText
 import androidx.test.espresso.action.ViewActions.scrollTo
+import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.RootMatchers.isDialog
+import androidx.test.espresso.matcher.RootMatchers.withDecorView
+import androidx.test.espresso.matcher.ViewMatchers.hasDescendant
+import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.espresso.matcher.ViewMatchers.withTagValue
+import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
@@ -35,6 +43,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Grava vídeos verdadeiros num telemóvel simulado e confirma o que ficou guardado. */
 @RunWith(AndroidJUnit4::class)
@@ -47,9 +57,13 @@ class GravacaoTest {
     private val contexto = instrumentos.targetContext
     private lateinit var cenario: ActivityScenario<MainActivity>
 
+    private val preferencias get() = contexto.getSharedPreferences("jogo", Context.MODE_PRIVATE)
+
     @Before
     fun limpar() {
-        contexto.getSharedPreferences("jogo", Context.MODE_PRIVATE).edit().clear().commit()
+        // O telemóvel simulado está ao alto: os testes começam ao baixo
+        preferencias.edit().clear().putString("proporcao", "HORIZONTAL").commit()
+        File(contexto.filesDir, "equipas.json").delete()
     }
 
     /** Um logótipo desenhado para os testes, no formato guardado pela aplicação. */
@@ -94,14 +108,74 @@ class GravacaoTest {
         }
     }
 
+    private fun existe(marca: String): Boolean {
+        var existe = false
+        cenario.onActivity { existe = it.window.decorView.findViewWithTag<View>(marca) != null }
+        return existe
+    }
+
     private fun abrir() {
         cenario = ActivityScenario.launch(MainActivity::class.java)
-        esperar("câmara pronta", 90_000) { naVista("gravar") { it.isEnabled } }
+        // Um toque fecha a página de carregamento
+        cenario.onActivity { it.window.decorView.findViewWithTag<View>("abertura")?.performClick() }
+        esperar("câmara pronta", 90_000) { !existe("abertura") && naVista("gravar") { it.isEnabled } }
         SystemClock.sleep(3_000)
     }
 
-    private fun captura(nome: String) {
-        SystemClock.sleep(2_500) // o telemóvel simulado demora a redesenhar o ecrã
+    private fun noDialogo(marca: String) = onView(withTagValue(equalTo<Any>(marca))).inRoot(isDialog())
+
+    private fun botaoDoDialogo(id: Int) = onView(withId(id)).inRoot(isDialog()).perform(click())
+
+    /** Responde "sim" à pergunta com este título (pode haver outra janela por baixo). */
+    private fun confirmar(titulo: String) = onView(withId(android.R.id.button1))
+        .inRoot(withDecorView(hasDescendant(withText(titulo)))).perform(click())
+
+    private fun aoBaixo(): Boolean {
+        var resposta = false
+        cenario.onActivity { resposta = it.window.decorView.width > it.window.decorView.height }
+        return resposta
+    }
+
+    /** Corre código numa das páginas do comando e devolve o resultado em JSON. */
+    private fun pagina(marca: String, codigo: String): String {
+        val pronto = CountDownLatch(1)
+        var resultado = ""
+        cenario.onActivity { atividade ->
+            atividade.window.decorView.findViewWithTag<WebView>(marca).evaluateJavascript(codigo) {
+                resultado = it
+                pronto.countDown()
+            }
+        }
+        assertTrue("A página não respondeu a $codigo", pronto.await(15, TimeUnit.SECONDS))
+        return resultado
+    }
+
+    private fun duracao(nome: String): Long {
+        val colunas = arrayOf(MediaStore.MediaColumns._ID)
+        var id = -1L
+        contexto.contentResolver.query(
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI, colunas,
+            "${MediaStore.MediaColumns.DISPLAY_NAME} = ?", arrayOf(nome), null,
+        )?.use { if (it.moveToFirst()) id = it.getLong(0) }
+        assertTrue("Falta o vídeo $nome", id >= 0)
+        val leitor = MediaMetadataRetriever()
+        return try {
+            leitor.setDataSource(
+                contexto, ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id),
+            )
+            leitor.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong()
+        } finally {
+            leitor.release()
+        }
+    }
+
+    private fun tamanhoNoAviso(): Pair<Int, Int> {
+        val (largura, altura) = Regex("\\((\\d+)×(\\d+)\\)").find(texto("aviso"))!!.destructured
+        return largura.toInt() to altura.toInt()
+    }
+
+    private fun captura(nome: String, espera: Long = 2_500) {
+        SystemClock.sleep(espera) // o telemóvel simulado demora a redesenhar o ecrã
         val imagem = instrumentos.uiAutomation.takeScreenshot() ?: return
         val pasta = contexto.getExternalFilesDir("capturas")!!
         File(pasta, "$nome.png").outputStream().use { imagem.compress(Bitmap.CompressFormat.PNG, 90, it) }
@@ -120,9 +194,13 @@ class GravacaoTest {
 
     private fun gravar(segundos: Int) {
         tocar("gravar")
-        esperar("começar a gravar") {
+        esperarGravacao(segundos)
+    }
+
+    private fun esperarGravacao(segundos: Int) {
+        esperar("gravar $segundos segundos", 90_000) {
             val t = texto("gravar")
-            t.startsWith("■ REC ") && t.removePrefix("■ REC ") >= "00:0$segundos"
+            t.startsWith("■ REC ") && t.removePrefix("■ REC ") >= Jogo.formatar(segundos)
         }
     }
 
@@ -246,19 +324,24 @@ class GravacaoTest {
         abrir()
         tocar("opcoes")
         captura("opcoes")
-        fun noDialogo(marca: String) = onView(withTagValue(equalTo<Any>(marca))).inRoot(isDialog())
         noDialogo("nome-Equipa da casa").perform(scrollTo(), replaceText("BENFICA"))
         noDialogo("nome-Equipa de fora").perform(scrollTo(), replaceText("SPORTING"))
+        noDialogo("minutos").perform(scrollTo(), replaceText("12"))
+        noDialogo("segundos").perform(scrollTo(), replaceText("30"))
         noDialogo("qualidade-1080").perform(scrollTo(), click())
+        noDialogo("emblema").perform(scrollTo(), click())
         noDialogo("novo-jogo").perform(scrollTo())
         captura("opcoes-fim")
-        onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click())
+        botaoDoDialogo(android.R.id.button1)
         esperar("aplicar as opções") {
             texto("mais-casa").contains("BENFICA") && texto("mais-fora").contains("SPORTING")
         }
         val guardado = contexto.getSharedPreferences("jogo", Context.MODE_PRIVATE)
         assertEquals("BENFICA", guardado.getString("casa.nome", null))
         assertEquals("1080", guardado.getString("qualidade", null))
+        assertEquals(750, guardado.getInt("segundos", 0))
+        assertEquals(false, guardado.getBoolean("emblema", true))
+        assertEquals("▶ RETOMAR", texto("tempo"))
         // Mudar a qualidade volta a ligar a câmara: tem de continuar a gravar
         SystemClock.sleep(3_000)
         gravar(2)
@@ -270,7 +353,7 @@ class GravacaoTest {
 
     @Test
     fun aoSairDaAplicacaoGuardaOVideoEm1080() {
-        contexto.getSharedPreferences("jogo", Context.MODE_PRIVATE).edit()
+        preferencias.edit()
             .putString("qualidade", "1080")
             .putString("posicao", "BAIXO_CENTRO")
             .putString("casa.nome", "ABC BRAGA")
@@ -299,5 +382,199 @@ class GravacaoTest {
         pararEEsperar()
         assertTrue(videos().containsKey("ABC BRAGA 24 - GARRETT 20 2ª parte.mp4"))
         cenario.close()
+    }
+
+    @Test
+    fun paginaDeCarregamentoFechaSozinha() {
+        cenario = ActivityScenario.launch(MainActivity::class.java)
+        assertTrue(existe("abertura"))
+        SystemClock.sleep(600)
+        captura("abertura-deitada", espera = 0)
+        esperar("fechar a página de carregamento", 20_000) { !existe("abertura") }
+        cenario.close()
+    }
+
+    @Test
+    fun equipasGuardadasEscolhemSeComUmToque() {
+        abrir()
+        tocar("equipas")
+        fun criar(sigla: String, nome: String, cor: String) {
+            noDialogo("equipa-sigla").perform(scrollTo(), replaceText(sigla))
+            noDialogo("equipa-nome").perform(scrollTo(), replaceText(nome))
+            noDialogo("cor-$cor").perform(scrollTo(), click())
+            noDialogo("equipa-guardar").perform(scrollTo(), click())
+        }
+        criar("benfica", "Juvenis", "#dc2626")
+        criar("sporting", "Juvenis", "#16a34a")
+        noDialogo("casa-BENFICA").perform(scrollTo(), click())
+        noDialogo("fora-SPORTING").perform(scrollTo(), click())
+        captura("equipas")
+        noDialogo("editar-SPORTING").perform(scrollTo(), click())
+        noDialogo("equipa-sigla").perform(scrollTo(), replaceText("SCP"))
+        noDialogo("equipa-guardar").perform(scrollTo(), click())
+        noDialogo("equipas-fechar").perform(click())
+        // A equipa editada atualiza-se também no marcador
+        esperar("escolher as equipas") { texto("mais-casa").contains("BENFICA") && texto("mais-fora").contains("SCP") }
+        val ficheiro = File(contexto.filesDir, "equipas.json")
+        assertEquals(listOf("BENFICA", "SCP"), Equipas.ler(ficheiro.readText()).map { it.sigla })
+        tocar("equipas")
+        noDialogo("apagar-SCP").perform(scrollTo(), click())
+        confirmar("Apagar equipa?")
+        SystemClock.sleep(500)
+        noDialogo("equipas-fechar").perform(click())
+        assertEquals(listOf("BENFICA"), Equipas.ler(ficheiro.readText()).map { it.sigla })
+        assertTrue(texto("mais-fora").contains("SCP"))
+        cenario.close()
+    }
+
+    @Test
+    fun destaquesSaoVideosIndependentes() {
+        preferencias.edit().putString("casa.nome", "PORTO").putString("fora.nome", "AGUAS").commit()
+        abrir()
+        tocar("destaque") // sem gravar não há de onde cortar
+        assertTrue(texto("aviso").contains("comece primeiro a gravar"))
+        gravar(2)
+        tocar("destaque")
+        assertTrue(texto("destaque"), texto("destaque").contains("A gravar"))
+        tocar("destaque") // um de cada vez
+        captura("destaque-a-decorrer")
+        esperar("acabar o primeiro destaque", 90_000) { texto("destaque") == "⭐ DESTAQUE" }
+        esperarGravacao(20)
+        tocar("destaque")
+        esperarGravacao(23)
+        tocar("gravar")
+        esperar("criar os destaques", 90_000) { texto("aviso").contains("2 destaque(s) guardado(s)") }
+        captura("destaques-criados")
+        val clips = videos().keys.filter { it.startsWith("destaque-PORTO-vs-AGUAS-P1-") }
+        assertEquals("Vídeos: ${videos()}", 2, clips.size)
+        val duracoes = clips.map { duracao(it) }.sorted()
+        Log.i("AndebolCastTeste", "Duração dos destaques: $duracoes")
+        // O primeiro começa no início do vídeo; o segundo acaba quando a gravação parou
+        assertTrue("$duracoes", duracoes.all { it in 14_000L..23_000L })
+        esperar("contar os destaques") { texto("destaques") == "🎞 2" }
+        tocar("destaques")
+        captura("lista-destaques")
+        noDialogo("apagar-destaque-0").perform(scrollTo(), click())
+        confirmar("Apagar destaque?")
+        SystemClock.sleep(800)
+        botaoDoDialogo(android.R.id.button2)
+        esperar("apagar um destaque") { texto("destaques") == "🎞 1" }
+        cenario.close()
+    }
+
+    @Test
+    fun gravaAoAltoEMudaParaAoBaixo() {
+        preferencias.edit()
+            .putString("proporcao", "VERTICAL")
+            .putString("posicao", "BAIXO_CENTRO")
+            .putString("casa.nome", "ALTO")
+            .putString("fora.nome", "BAIXO")
+            .putString("casa.exclusoes", "95")
+            .commit()
+        cenario = ActivityScenario.launch(MainActivity::class.java)
+        SystemClock.sleep(600)
+        captura("abertura-ao-alto", espera = 0)
+        cenario.close()
+        abrir()
+        assertTrue(!aoBaixo())
+        captura("ao-alto")
+        gravar(3)
+        tocar("som")
+        captura("ao-alto-a-gravar")
+        tocar("som")
+        pararEEsperar()
+        captura("ao-alto-depois")
+        val (largura, altura) = tamanhoNoAviso()
+        assertTrue("Devia ser ao alto: $largura×$altura", altura > largura)
+
+        tocar("opcoes")
+        noDialogo("proporcao-HORIZONTAL").perform(scrollTo(), click())
+        botaoDoDialogo(android.R.id.button1)
+        esperar("rodar o ecrã") { aoBaixo() && naVista("gravar") { it.isEnabled } }
+        SystemClock.sleep(3_000)
+        tocar("mais-casa")
+        gravar(2)
+        captura("depois-de-rodar")
+        pararEEsperar()
+        val deitado = tamanhoNoAviso()
+        assertTrue("Devia ser ao baixo: $deitado", deitado.first > deitado.second)
+        cenario.close()
+    }
+
+    @Test
+    fun comandoRemotoRecebePedidos() {
+        abrir()
+        tocar("comando")
+        captura("comando")
+        noDialogo("codigo-camara").check(matches(isDisplayed()))
+        botaoDoDialogo(android.R.id.button2)
+        esperar("carregar a ligação", 30_000) {
+            pagina("ponte-anfitriao", "typeof publicar + ' ' + typeof Peer") == "\"function function\""
+        }
+        fun pedir(pedido: String) = pagina("ponte-anfitriao", "Ponte.comando(JSON.stringify($pedido))")
+        pedir("{action:'goal',payload:{team:'home',delta:1}}")
+        pedir("{action:'penalty',payload:{team:'away'}}")
+        pedir("{action:'toggleClock'}")
+        esperar("aplicar os pedidos") {
+            preferencias.getInt("casa.golos", 0) == 1 && texto("tempo") == "⏸ PAUSAR" &&
+                existe("exclusao-fora-0")
+        }
+        esperar("enviar o estado") {
+            pagina("ponte-anfitriao", "estado.homeScore + ' ' + estado.clockRunning") == "\"1 true\""
+        }
+        ligacaoVerdadeira()
+
+        // Passa a ser o comando de outro telemóvel e volta a filmar
+        tocar("comando")
+        noDialogo("codigo-ligar").perform(scrollTo(), replaceText("ZZZZZZ"))
+        noDialogo("ligar-comando").perform(scrollTo(), click())
+        esperar("abrir a consola", 30_000) {
+            existe("consola-comando") && pagina("consola-comando", "typeof mostrar") == "\"function\""
+        }
+        pagina(
+            "consola-comando",
+            "mostrar({homeName:'CASFM',awayName:'FORA',homeColor:'#1d4ed8',awayColor:'#dc2626'," +
+                "homeScore:7,awayScore:5,periodLabel:'2ª PARTE',elapsedSeconds:754,clockRunning:true," +
+                "homePenalties:[80],awayPenalties:[],isRecording:true,highlightReady:true,highlightPending:false})",
+        )
+        captura("consola")
+        pagina("consola-comando", "setTimeout(function () { Ponte.sair(); }, 200); 1")
+        esperar("voltar à câmara") { !existe("consola-comando") && naVista("gravar") { it.isEnabled } }
+        SystemClock.sleep(3_000)
+        gravar(2)
+        pararEEsperar()
+        cenario.close()
+    }
+
+    /**
+     * Experimenta a ligação pela Internet, ligando a página a si própria. Depende de um
+     * serviço exterior, por isso o resultado é apenas registado.
+     */
+    private fun ligacaoVerdadeira() {
+        val fim = SystemClock.elapsedRealtime() + 30_000
+        fun ate(condicao: () -> Boolean): Boolean {
+            while (!condicao()) {
+                if (SystemClock.elapsedRealtime() > fim) return false
+                SystemClock.sleep(500)
+            }
+            return true
+        }
+        var resultado = "sem ligação ao servidor"
+        if (ate { pagina("ponte-anfitriao", "!!(peer && peer.open)") == "true" }) {
+            pagina(
+                "ponte-anfitriao",
+                "var outro = new Peer(); outro.on('open', function () {" +
+                    "var c = outro.connect('casfm-hc-' + codigo, {reliable:true});" +
+                    "c.on('data', function (m) { window.recebido = m.payload.homeName; });" +
+                    "c.on('open', function () { c.send({action:'goal',payload:{team:'away',delta:1}}); }); }); 1",
+            )
+            val chegou = ate {
+                preferencias.getInt("fora.golos", 0) == 1 &&
+                    pagina("ponte-anfitriao", "window.recebido || ''") == "\"CASFM\""
+            }
+            resultado = if (chegou) "pedido e estado passaram pela ligação" else "o servidor respondeu mas não ligou"
+        }
+        Log.i("AndebolCastTeste", "Ligação do comando: $resultado")
+        File(contexto.getExternalFilesDir("capturas"), "ligacao-comando.txt").writeText(resultado)
     }
 }

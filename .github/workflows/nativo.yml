@@ -24,6 +24,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.14.3
+      - name: Ir buscar a biblioteca do comando remoto
+        run: |
+          pasta=$(mktemp -d)
+          (cd "$pasta" && npm pack --silent peerjs@1.5.4 && tar -xzf peerjs-1.5.4.tgz)
+          cp "$pasta/package/dist/peerjs.min.js" nativo/app/src/main/assets/comando/
       - name: Testar as regras e compilar
         run: |
           set -o pipefail
