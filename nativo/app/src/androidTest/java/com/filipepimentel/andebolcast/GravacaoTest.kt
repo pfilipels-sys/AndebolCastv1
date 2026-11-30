@@ -37,6 +37,7 @@ import androidx.test.rule.GrantPermissionRule
 import org.hamcrest.Matchers.equalTo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -64,6 +65,12 @@ class GravacaoTest {
         // O telemóvel simulado está ao alto: os testes começam ao baixo
         preferencias.edit().clear().putString("proporcao", "HORIZONTAL").commit()
         File(contexto.filesDir, "equipas.json").delete()
+    }
+
+    /** Um teste que falhe não pode deixar a aplicação aberta a estragar o seguinte. */
+    @After
+    fun fechar() {
+        if (::cenario.isInitialized) cenario.close()
     }
 
     /** Um logótipo desenhado para os testes, no formato guardado pela aplicação. */
@@ -436,24 +443,37 @@ class GravacaoTest {
         abrir()
         tocar("destaque") // sem gravar não há de onde cortar
         assertTrue(texto("aviso").contains("comece primeiro a gravar"))
+        // As contas são feitas pelo relógio, como na aplicação
+        val inicio = SystemClock.elapsedRealtime()
+        fun agora() = SystemClock.elapsedRealtime() - inicio
         gravar(2)
+        val primeiro = agora()
         tocar("destaque")
         assertTrue(texto("destaque"), texto("destaque").contains("A gravar"))
         tocar("destaque") // um de cada vez
         captura("destaque-a-decorrer")
         esperar("acabar o primeiro destaque", 90_000) { texto("destaque") == "⭐ DESTAQUE" }
-        esperarGravacao(20)
+        SystemClock.sleep(5_000)
+        val segundo = agora()
         tocar("destaque")
-        esperarGravacao(23)
+        SystemClock.sleep(4_000)
+        val fim = agora()
         tocar("gravar")
-        esperar("criar os destaques", 90_000) { texto("aviso").contains("2 destaque(s) guardado(s)") }
+        esperar("criar os destaques", 120_000) { texto("aviso").contains("2 destaque(s) guardado(s)") }
         captura("destaques-criados")
         val clips = videos().keys.filter { it.startsWith("destaque-PORTO-vs-AGUAS-P1-") }
         assertEquals("Vídeos: ${videos()}", 2, clips.size)
         val duracoes = clips.map { duracao(it) }.sorted()
-        Log.i("AndebolCastTeste", "Duração dos destaques: $duracoes")
+        val completo = duracao("PORTO 0 - AGUAS 0 1ª parte.mp4")
         // O primeiro começa no início do vídeo; o segundo acaba quando a gravação parou
-        assertTrue("$duracoes", duracoes.all { it in 14_000L..23_000L })
+        val esperadas = listOf(primeiro + 15_000, fim - (segundo - 15_000)).sorted()
+        val relatorio = "vídeo $completo ms; marcas $primeiro e $segundo, fim $fim; " +
+            "destaques $duracoes, esperados $esperadas"
+        Log.i("AndebolCastTeste", relatorio)
+        File(contexto.getExternalFilesDir("capturas"), "destaques.txt").writeText(relatorio)
+        for ((real, esperada) in duracoes.zip(esperadas)) {
+            assertTrue(relatorio, real in (esperada - 5_000)..(esperada + 3_000))
+        }
         esperar("contar os destaques") { texto("destaques") == "🎞 2" }
         tocar("destaques")
         captura("lista-destaques")

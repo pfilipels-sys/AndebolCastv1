@@ -9,6 +9,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.camera.video.FileOutputOptions
 import androidx.camera.video.MediaStoreOutputOptions
@@ -43,9 +44,12 @@ class Gravador(private val contexto: Context) {
 
     var segundos = 0L
         private set
-    /** Duração já gravada, para saber onde cortar os destaques. */
-    var duracaoMs = 0L
-        private set
+    private var inicioMs = 0L
+    /**
+     * Tempo desde o início da gravação, medido pelo relógio, para saber onde cortar os
+     * destaques (as informações da câmara podem chegar atrasadas num telemóvel ocupado).
+     */
+    val decorridoMs get() = if (aGravar) SystemClock.elapsedRealtime() - inicioMs else 0L
     val aGravar get() = gravacao != null
     val temSom get() = comSom
 
@@ -87,14 +91,13 @@ class Gravador(private val contexto: Context) {
         if (comSom) pedido = pedido.withAudioEnabled()
 
         segundos = 0
-        duracaoMs = 0
+        inicioMs = SystemClock.elapsedRealtime()
         nomeFinal = null
         nomeAtual = nome
         gravacao = pedido.start(ContextCompat.getMainExecutor(contexto)) { evento ->
             when (evento) {
                 is VideoRecordEvent.Status -> {
-                    duracaoMs = evento.recordingStats.recordedDurationNanos / 1_000_000
-                    val s = duracaoMs / 1000
+                    val s = evento.recordingStats.recordedDurationNanos / 1_000_000_000
                     if (s != segundos) {
                         segundos = s
                         aoMudar()

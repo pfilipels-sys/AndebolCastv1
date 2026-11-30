@@ -100,9 +100,14 @@ class MainActivity : ComponentActivity(), Acoes {
     private var ecraComando: EcraComando? = null
 
     private val relogio = Handler(Looper.getMainLooper())
+    private var segundoDaGravacao = 0L
     private val tique = object : Runnable {
         override fun run() {
-            if (jogo.sincronizar(SystemClock.elapsedRealtime())) atualizar()
+            val segundo = gravador.decorridoMs / 1000
+            // A contagem do destaque também avança com o cronómetro parado
+            val avancou = segundo != segundoDaGravacao
+            segundoDaGravacao = segundo
+            if (jogo.sincronizar(SystemClock.elapsedRealtime()) || avancou) atualizar()
             relogio.postDelayed(this, 100)
         }
     }
@@ -607,7 +612,7 @@ class MainActivity : ComponentActivity(), Acoes {
     // ---------- Destaques ----------
 
     private fun destaqueADecorrer() = gravador.aGravar &&
-        marcas.lastOrNull()?.let { gravador.duracaoMs < it.instanteMs + Marca.DEPOIS } == true
+        marcas.lastOrNull()?.let { gravador.decorridoMs < it.instanteMs + Marca.DEPOIS } == true
 
     override fun destaque() {
         if (!definicoes.destaques || destaqueADecorrer()) return
@@ -615,7 +620,7 @@ class MainActivity : ComponentActivity(), Acoes {
             mostrarAviso("O destaque é cortado do vídeo do jogo: comece primeiro a gravar.")
             return
         }
-        marcas.add(Marca(gravador.duracaoMs, jogo.nomeDestaque()))
+        marcas.add(Marca(gravador.decorridoMs, jogo.nomeDestaque()))
         atualizar()
     }
 
@@ -830,7 +835,7 @@ class MainActivity : ComponentActivity(), Acoes {
         val aDecorrer = destaqueADecorrer()
         e.botaoDestaque.visibility = if (definicoes.destaques) View.VISIBLE else View.GONE
         e.botaoDestaque.text = if (aDecorrer) {
-            val falta = marcas.last().instanteMs + Marca.DEPOIS - gravador.duracaoMs
+            val falta = marcas.last().instanteMs + Marca.DEPOIS - gravador.decorridoMs
             "⭐ A gravar ${(falta + 999) / 1000}s"
         } else {
             "⭐ DESTAQUE"

@@ -19,7 +19,10 @@ adb logcat -d > "$saida/logcat-completo.txt"
 grep -E "AndebolCast|AndroidRuntime|TestRunner|CameraX|Recorder|OverlayEffect|SurfaceProcessor|StreamSharing|VideoCapture" \
   "$saida/logcat-completo.txt" | tail -n 40000 > "$saida/logcat.txt"
 rm "$saida/logcat-completo.txt"
-adb root && sleep 5
+# Para ler a pasta da aplicação; o telemóvel simulado demora a voltar depois disto
+adb root
+sleep 10
+adb wait-for-device
 adb pull /sdcard/Movies/AndebolCast "$saida/videos"
 adb pull "/sdcard/Android/data/$pacote/files/capturas" "$saida/capturas"
 
