@@ -399,9 +399,12 @@ class GravacaoTest {
         abrir()
         tocar("equipas")
         fun criar(sigla: String, nome: String, cor: String) {
+            captura("equipa-$sigla-1")
             noDialogo("equipa-sigla").perform(scrollTo(), replaceText(sigla))
             noDialogo("equipa-nome").perform(scrollTo(), replaceText(nome))
+            captura("equipa-$sigla-2")
             noDialogo("cor-$cor").perform(scrollTo(), click())
+            captura("equipa-$sigla-3")
             noDialogo("equipa-guardar").perform(scrollTo(), click())
         }
         criar("benfica", "Juvenis", "#dc2626")

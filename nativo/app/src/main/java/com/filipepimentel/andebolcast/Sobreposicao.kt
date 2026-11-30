@@ -17,17 +17,25 @@ class Sobreposicao(@Volatile var quadro: Quadro, emblema: Bitmap? = null) {
     private val marcador = Marcador(emblema)
     private val matriz = Matrix()
 
-    val efeito = OverlayEffect(
-        CameraEffect.PREVIEW or CameraEffect.VIDEO_CAPTURE,
-        0,
-        Handler(linha.looper),
-    ) { erro -> Log.e("AndebolCast", "Erro no marcador", erro) }
+    private var efeito: OverlayEffect? = null
 
-    init {
-        efeito.setOnDrawListener { imagem ->
+    /**
+     * Um efeito novo para cada ligação da câmara: um já usado pode ficar preso à ligação
+     * anterior e a gravação não avança. Chamar só depois de desligar a câmara.
+     */
+    fun novoEfeito(): OverlayEffect {
+        efeito?.close()
+        val novo = OverlayEffect(
+            CameraEffect.PREVIEW or CameraEffect.VIDEO_CAPTURE,
+            0,
+            Handler(linha.looper),
+        ) { erro -> Log.e("AndebolCast", "Erro no marcador", erro) }
+        novo.setOnDrawListener { imagem ->
             desenhar(imagem)
             true
         }
+        efeito = novo
+        return novo
     }
 
     private fun desenhar(imagem: Frame) {
@@ -60,7 +68,7 @@ class Sobreposicao(@Volatile var quadro: Quadro, emblema: Bitmap? = null) {
     }
 
     fun fechar() {
-        efeito.close()
+        efeito?.close()
         linha.quitSafely()
     }
 }

@@ -71,7 +71,6 @@ class MainActivity : ComponentActivity(), Acoes {
     private var camaras: Camaras? = null
     private var plano: PlanoZoom? = null
     private var naLarga = false
-    private var grupo: UseCaseGroup? = null
     private var ultimaTroca = 0L
     private var avisouLente = false
     private var aBeliscar = false
@@ -79,6 +78,9 @@ class MainActivity : ComponentActivity(), Acoes {
     private var zoomInicial = 1f
     /** O ecrã rodou durante uma gravação: a câmara é religada quando esta terminar. */
     private var porReligar = false
+    /** Há uma ligação da câmara marcada para daqui a instantes. */
+    private var aLigar = false
+    private val ligacao = Runnable { ligar() }
 
     // ---------- Ecrã ----------
     private lateinit var raiz: FrameLayout
@@ -217,6 +219,7 @@ class MainActivity : ComponentActivity(), Acoes {
 
     override fun onDestroy() {
         getSystemService(DisplayManager::class.java).unregisterDisplayListener(rodar)
+        relogio.removeCallbacks(ligacao)
         fornecedor?.unbindAll()
         comando.terminar()
         trabalhos.shutdown() // os destaques em curso acabam de ser criados
@@ -297,7 +300,7 @@ class MainActivity : ComponentActivity(), Acoes {
                 camaras = c
                 plano = c.planear()
                 naLarga = plano?.usaLarga(zoom, false) == true
-                associar(p)
+                religarCamara()
             } catch (e: Exception) {
                 Log.e("AndebolCast", "Não foi possível abrir a câmara", e)
                 mostrarAviso("Não foi possível abrir a câmara: ${e.message}", fixo = true)
@@ -305,19 +308,36 @@ class MainActivity : ComponentActivity(), Acoes {
         }, ContextCompat.getMainExecutor(this))
     }
 
+    /**
+     * Pede para (re)ligar a câmara. Espera um instante, porque ao abrir ou ao rodar chegam
+     * vários pedidos seguidos e a câmara não gosta de ser ligada duas vezes de rajada.
+     */
     private fun religarCamara() {
         porReligar = false
-        if (comando.emModoComando) return
-        val p = fornecedor ?: return
-        runCatching { associar(p) }
-            .onFailure {
-                Log.e("AndebolCast", "Não foi possível religar a câmara", it)
-                mostrarAviso("Não foi possível abrir a câmara: ${it.message}")
-            }
+        aLigar = true
+        relogio.removeCallbacks(ligacao)
+        relogio.postDelayed(ligacao, 500)
+        atualizar()
     }
 
-    private fun associar(p: ProcessCameraProvider) {
+    private fun ligar() {
+        aLigar = false
+        if (gravador.aGravar) {
+            porReligar = true
+            return
+        }
+        val p = fornecedor ?: return
         if (comando.emModoComando) return
+        runCatching { associar(p) }
+            .onFailure {
+                Log.e("AndebolCast", "Não foi possível abrir a câmara", it)
+                mostrarAviso("Não foi possível abrir a câmara: ${it.message}", fixo = true)
+            }
+        atualizar()
+    }
+
+    /** Desliga o que estiver ligado e liga a lente que corresponde ao zoom atual. */
+    private fun associar(p: ProcessCameraProvider) {
         val rotacao = rotacaoDoEcra()
         val formato = ResolutionSelector.Builder()
             .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
@@ -340,27 +360,19 @@ class MainActivity : ComponentActivity(), Acoes {
         val saida = VideoCapture.withOutput(gravacao)
         saida.targetRotation = rotacao
 
+        p.unbindAll()
+        camara = null
         val proporcao = if (ecra.deitado) Rational(16, 9) else Rational(9, 16)
-        val novoGrupo = UseCaseGroup.Builder()
+        val usos = UseCaseGroup.Builder()
             .setViewPort(ViewPort.Builder(proporcao, rotacao).build())
             .addUseCase(nova)
             .addUseCase(saida)
-            .addEffect(sobreposicao.efeito)
+            .addEffect(sobreposicao.novoEfeito())
             .build()
-
-        grupo = novoGrupo
         previsao = nova
         video = saida
-        abrirLente(p)
-        if (ecra.textoAviso.text.startsWith("A aplicação precisa")) ecra.aviso.visibility = View.GONE
-        atualizar()
-    }
 
-    /** Liga a câmara que corresponde ao zoom atual: a principal ou a grande angular. */
-    private fun abrirLente(p: ProcessCameraProvider) {
-        val usos = grupo ?: return
         val atual = plano
-        p.unbindAll()
         val larga = atual?.larga
         camara = if (atual != null && naLarga && larga != null) {
             try {
@@ -368,16 +380,17 @@ class MainActivity : ComponentActivity(), Acoes {
             } catch (e: Exception) {
                 // Há telemóveis que anunciam a lente mas não a deixam usar
                 Log.e("AndebolCast", "A grande angular não abriu", e)
-                p.unbindAll()
                 plano = PlanoZoom(atual.principal)
                 naLarga = false
                 mostrarAviso("Este telemóvel não deixou abrir a grande angular.")
-                p.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, usos)
+                return associar(p)
             }
         } else {
             p.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, usos)
         }
         aplicarZoom()
+        if (ecra.textoAviso.text.startsWith("A aplicação precisa")) ecra.aviso.visibility = View.GONE
+        atualizar()
     }
 
     /** Muda o zoom; troca de lente quando se atravessa o 1× (nunca durante a gravação). */
@@ -399,7 +412,7 @@ class MainActivity : ComponentActivity(), Acoes {
                 naLarga = querLarga
                 zoom = desejado
                 fornecedor?.let { p ->
-                    runCatching { abrirLente(p) }
+                    runCatching { associar(p) }
                         .onFailure { mostrarAviso("Não foi possível mudar de lente: ${it.message}") }
                 }
                 return
@@ -497,7 +510,7 @@ class MainActivity : ComponentActivity(), Acoes {
             return
         }
         val saida = video ?: return
-        if (camara == null || comando.emModoComando) return
+        if (camara == null || aLigar || comando.emModoComando) return
         try {
             marcas.clear()
             ecra.aviso.visibility = View.GONE
@@ -703,6 +716,8 @@ class MainActivity : ComponentActivity(), Acoes {
         }
         comando.terminar()
         comando.comandar(codigo)
+        relogio.removeCallbacks(ligacao)
+        aLigar = false
         fornecedor?.unbindAll()
         camara = null
         voltar.isEnabled = true
@@ -799,8 +814,9 @@ class MainActivity : ComponentActivity(), Acoes {
         e.botaoGravar.text =
             if (gravador.aGravar) "■ REC ${Jogo.formatar(gravador.segundos.toInt())}" else "● GRAVAR"
         e.botaoGravar.pintar(if (gravador.aGravar) VERMELHO else ESCURO)
-        e.botaoGravar.isEnabled = camara != null
-        e.botaoGravar.alpha = if (camara != null) 1f else 0.5f
+        val pronta = gravador.aGravar || (camara != null && !aLigar)
+        e.botaoGravar.isEnabled = pronta
+        e.botaoGravar.alpha = if (pronta) 1f else 0.5f
         e.botaoSom.visibility =
             if (temPermissao(Manifest.permission.RECORD_AUDIO)) View.VISIBLE else View.GONE
         e.botaoSom.text = when {

@@ -17,7 +17,7 @@ timeout 1500 adb shell am instrument -w -r "$pacote.test/androidx.test.runner.An
 
 adb logcat -d > "$saida/logcat-completo.txt"
 grep -E "AndebolCast|AndroidRuntime|TestRunner|CameraX|Recorder|OverlayEffect|SurfaceProcessor|StreamSharing|VideoCapture" \
-  "$saida/logcat-completo.txt" | tail -n 3000 > "$saida/logcat.txt"
+  "$saida/logcat-completo.txt" | tail -n 40000 > "$saida/logcat.txt"
 rm "$saida/logcat-completo.txt"
 adb root && sleep 5
 adb pull /sdcard/Movies/AndebolCast "$saida/videos"
