@@ -19,7 +19,7 @@
 
         <activity
             android:name=".MainActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|density"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|density|uiMode|navigation|touchscreen|fontScale|locale|layoutDirection|colorMode|mcc|mnc"
             android:exported="true"
             android:windowSoftInputMode="adjustPan">
             <intent-filter>

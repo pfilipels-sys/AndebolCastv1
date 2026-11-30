@@ -8,7 +8,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.media.MediaMetadataRetriever
-import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Base64
@@ -180,18 +179,6 @@ class GravacaoTest {
     private fun tamanhoNoAviso(): Pair<Int, Int> {
         val (largura, altura) = Regex("\\((\\d+)×(\\d+)\\)").find(texto("aviso"))!!.destructured
         return largura.toInt() to altura.toInt()
-    }
-
-    private fun diagnostico(nome: String) {
-        captura(nome)
-        val pasta = contexto.getExternalFilesDir("capturas")!!
-        for ((ficheiro, comando) in listOf("janelas" to "dumpsys window windows", "atividades" to "dumpsys activity activities")) {
-            val saida = instrumentos.uiAutomation.executeShellCommand(comando)
-            ParcelFileDescriptor.AutoCloseInputStream(saida).use {
-                File(pasta, "$nome-$ficheiro.txt").writeBytes(it.readBytes())
-            }
-        }
-        Log.i("AndebolCastTeste", "$nome: atividade ${cenario.state}")
     }
 
     private fun captura(nome: String, espera: Long = 2_500) {
@@ -408,7 +395,7 @@ class GravacaoTest {
     fun paginaDeCarregamentoFechaSozinha() {
         cenario = ActivityScenario.launch(MainActivity::class.java)
         assertTrue(existe("abertura"))
-        SystemClock.sleep(600)
+        SystemClock.sleep(1_500)
         captura("abertura-deitada", espera = 0)
         esperar("fechar a página de carregamento", 20_000) { !existe("abertura") }
         cenario.close()
@@ -419,15 +406,10 @@ class GravacaoTest {
         abrir()
         tocar("equipas")
         fun criar(sigla: String, nome: String, cor: String) {
-            captura("equipa-$sigla-1")
             noDialogo("equipa-sigla").perform(scrollTo(), replaceText(sigla))
             noDialogo("equipa-nome").perform(scrollTo(), replaceText(nome))
-            captura("equipa-$sigla-2")
             noDialogo("cor-$cor").perform(scrollTo(), click())
-            captura("equipa-$sigla-3")
-            diagnostico("equipa-$sigla-antes")
             noDialogo("equipa-guardar").perform(scrollTo(), click())
-            diagnostico("equipa-$sigla-depois")
         }
         criar("benfica", "Juvenis", "#dc2626")
         criar("sporting", "Juvenis", "#16a34a")

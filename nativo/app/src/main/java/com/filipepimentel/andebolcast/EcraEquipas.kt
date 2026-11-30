@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -128,10 +127,7 @@ class EcraEquipas(
             })
             window?.setLayout(MATCH_PARENT, MATCH_PARENT)
             window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            setOnDismissListener {
-                Log.i("AndebolCast", "Janela de equipas fechada", Throwable())
-                aoFechar()
-            }
+            setOnDismissListener { aoFechar() }
             show()
         }
         limparFormulario()

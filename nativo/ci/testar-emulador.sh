@@ -11,10 +11,15 @@ adb install -r -g nativo/app/build/outputs/apk/androidTest/debug/app-debug-andro
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell settings put global hide_error_dialogs 1
 adb shell input keyevent KEYCODE_WAKEUP
-sleep 20
+# O telemóvel simulado acaba de arrancar: abre a aplicação uma vez e deixa-o assentar,
+# senão pode reiniciar janelas a meio do primeiro teste
+sleep 40
+adb shell am start -W -n "$pacote/com.filipepimentel.andebolcast.MainActivity"
+sleep 40
+adb shell am force-stop "$pacote"
 adb logcat -G 16M
 adb logcat -c
-timeout 1500 adb shell am instrument -w -r -e class com.filipepimentel.andebolcast.GravacaoTest#equipasGuardadasEscolhemSeComUmToque "$pacote.test/androidx.test.runner.AndroidJUnitRunner" | tee "$saida/testes.txt"
+timeout 1500 adb shell am instrument -w -r "$pacote.test/androidx.test.runner.AndroidJUnitRunner" | tee "$saida/testes.txt"
 
 adb logcat -d > "$saida/logcat-completo.txt"
 grep -E "AndebolCast|AndroidRuntime|TestRunner|CameraX|Recorder|OverlayEffect|SurfaceProcessor|StreamSharing|VideoCapture" \
