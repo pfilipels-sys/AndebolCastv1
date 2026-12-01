@@ -73,17 +73,17 @@ class Abertura(contexto: Context, deitado: Boolean) : FrameLayout(contexto) {
                 setColor(AZUL)
             }
         }
-        val nome = TextView(contexto).apply {
-            text = "AndebolCast"
-            typeface = resources.getFont(R.font.abertura_nome)
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, (menor * 0.08f).coerceIn(24f, 38f))
-            setTextColor(-1)
-            setShadowLayer(contexto.dp(10).toFloat(), 0f, contexto.dp(2).toFloat(), 0xCC000000.toInt())
+        // Nome da app desenhado (maiúsculas em duas linhas, com o E em três barras)
+        val nome = ImageView(contexto).apply {
+            setImageResource(R.drawable.nome_app)
+            adjustViewBounds = true
+            contentDescription = "AndebolCast"
         }
+        val alturaNome = (menor * 0.11f).coerceIn(34f, 48f).toInt()
         val cabeca = LinearLayout(contexto).apply {
             gravity = Gravity.CENTER
             addView(icone, LinearLayout.LayoutParams(contexto.dp(ladoIcone), contexto.dp(ladoIcone)))
-            addView(nome, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = contexto.dp(14) })
+            addView(nome, LinearLayout.LayoutParams(WRAP_CONTENT, contexto.dp(alturaNome)).apply { leftMargin = contexto.dp(14) })
         }
         addView(cabeca, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP).apply { topMargin = contexto.dp(28) })
 
@@ -96,9 +96,10 @@ class Abertura(contexto: Context, deitado: Boolean) : FrameLayout(contexto) {
         }
         val rodape = LinearLayout(contexto).apply {
             gravity = Gravity.CENTER_HORIZONTAL
-            addView(assinatura("DESIGN BY", R.font.abertura_por, 9f, 0xFFE2E8F0.toInt()).apply { letterSpacing = 0.33f })
+            addView(assinatura("DESIGN BY", R.font.abertura_por, 8f, 0xFFE2E8F0.toInt()).apply { letterSpacing = 0.33f })
             addView(
-                assinatura("Filipe Pimentel", R.font.abertura_autor, 21f, AMARELO),
+                // Bebas Neue © 2010 Dharma Type, licença SIL OFL 1.1
+                assinatura("Filipe Pimentel", R.font.abertura_autor, 17f, AMARELO).apply { letterSpacing = 0.09f },
                 LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = contexto.dp(8) },
             )
         }
