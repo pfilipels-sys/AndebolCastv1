@@ -245,6 +245,32 @@ class GravacaoTest {
     }
 
     @Test
+    fun emAutomaticoAImagemEncheOEcra() {
+        preferencias.edit()
+            .putString("proporcao", "AUTOMATICA")
+            .putString("casa.nome", "ECRA")
+            .putString("fora.nome", "INTEIRO")
+            .commit()
+        abrir()
+        captura("ecra-inteiro")
+        var forma = 0f
+        cenario.onActivity {
+            forma = it.window.decorView.width.toFloat() / it.window.decorView.height
+        }
+        gravar(2)
+        captura("ecra-inteiro-a-gravar")
+        pararEEsperar()
+        val (largura, altura) = tamanhoNoAviso()
+        val doVideo = largura.toFloat() / altura
+        val relatorio = "ecrã $forma, vídeo $largura×$altura ($doVideo)"
+        Log.i("AndebolCastTeste", relatorio)
+        File(contexto.getExternalFilesDir("capturas"), "ecra-inteiro.txt").writeText(relatorio)
+        // O vídeo tem a forma do ecrã (o codificador pode acertar as medidas em poucos pontos)
+        assertTrue(relatorio, kotlin.math.abs(doVideo / forma - 1f) < 0.04f)
+        cenario.close()
+    }
+
+    @Test
     fun gravaComMarcadorEDaONomeDoJogo() {
         abrir()
         tocar("mais-casa")

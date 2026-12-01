@@ -3,7 +3,7 @@ package com.filipepimentel.andebolcast
 import android.content.Context
 
 enum class Proporcao(val titulo: String) {
-    AUTOMATICA("Automática"),
+    AUTOMATICA("Automática (ecrã inteiro)"),
     HORIZONTAL("16:9 ao baixo"),
     VERTICAL("9:16 ao alto"),
 }

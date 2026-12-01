@@ -17,6 +17,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.DisplayMetrics
 import android.util.Log
 import android.util.Rational
 import android.view.Display
@@ -44,6 +45,7 @@ import androidx.camera.video.Quality
 import androidx.camera.video.QualitySelector
 import androidx.camera.video.Recorder
 import androidx.camera.video.VideoCapture
+import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -266,6 +268,24 @@ class MainActivity : ComponentActivity(), Acoes {
         getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)?.rotation
             ?: Surface.ROTATION_0
 
+    /** Largura a dividir pela altura do espaço onde se vê a câmara. */
+    private fun formaDoEcra(): Rational {
+        var largura = raiz.width
+        var altura = raiz.height
+        // Ainda sem medidas, ou com as de antes de o telemóvel rodar: usa as do ecrã
+        if (largura == 0 || altura == 0 || (largura > altura) != ecra.deitado) {
+            val medidas = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+                .getRealMetrics(medidas)
+            val maior = maxOf(medidas.widthPixels, medidas.heightPixels)
+            val menor = minOf(medidas.widthPixels, medidas.heightPixels)
+            largura = if (ecra.deitado) maior else menor
+            altura = if (ecra.deitado) menor else maior
+        }
+        return Rational(largura, altura)
+    }
+
     /** Que orientações o ecrã pode ter neste momento. */
     private fun aplicarProporcao() {
         requestedOrientation = when {
@@ -384,7 +404,16 @@ class MainActivity : ComponentActivity(), Acoes {
 
         p.unbindAll()
         camara = null
-        val proporcao = if (ecra.deitado) Rational(16, 9) else Rational(9, 16)
+        // Em automático, a imagem tem a forma do ecrã e enche-o todo (como na versão web);
+        // em 16:9 ou 9:16 vê-se exatamente o que fica gravado, com barras se sobrar ecrã
+        val encher = definicoes.proporcao == Proporcao.AUTOMATICA
+        val proporcao = when {
+            encher -> formaDoEcra()
+            ecra.deitado -> Rational(16, 9)
+            else -> Rational(9, 16)
+        }
+        ecra.imagem.scaleType =
+            if (encher) PreviewView.ScaleType.FILL_CENTER else PreviewView.ScaleType.FIT_CENTER
         val usos = UseCaseGroup.Builder()
             .setViewPort(ViewPort.Builder(proporcao, rotacao).build())
             .addUseCase(nova)
