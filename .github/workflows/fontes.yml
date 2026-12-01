@@ -1,0 +1,23 @@
+name: Fontes da CameraX (provisorio)
+on:
+  push:
+    branches: [tmp/fontes]
+permissions:
+  contents: write
+jobs:
+  fontes:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descarregar e publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir saida && cd saida
+          for m in camera-core camera-camera2 camera-lifecycle camera-video; do
+            curl -sSfL -o /tmp/$m.jar https://dl.google.com/android/maven2/androidx/camera/$m/1.5.3/$m-1.5.3-sources.jar
+            mkdir $m && unzip -q /tmp/$m.jar -d $m
+          done
+          git init -q && git checkout -q -b ci/fontes
+          git config user.name ci && git config user.email ci@localhost
+          git add -A && git commit -qm fontes
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}" ci/fontes
