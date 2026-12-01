@@ -29,6 +29,7 @@ import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.core.AspectRatio
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
@@ -48,6 +49,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.hypot
@@ -68,6 +70,8 @@ class MainActivity : ComponentActivity(), Acoes {
     private var previsao: Preview? = null
     private var video: VideoCapture<Recorder>? = null
     private var zoom = ZOOM_INICIAL
+    private var entrega = Entrega()
+    private var lentePedida: String? = null
     private var camaras: Camaras? = null
     private var plano: PlanoZoom? = null
     private var naLarga = false
@@ -225,6 +229,7 @@ class MainActivity : ComponentActivity(), Acoes {
     override fun onDestroy() {
         getSystemService(DisplayManager::class.java).unregisterDisplayListener(rodar)
         relogio.removeCallbacks(ligacao)
+        relogio.removeCallbacks(confirmarLente)
         fornecedor?.unbindAll()
         comando.terminar()
         trabalhos.shutdown() // os destaques em curso acabam de ser criados
@@ -321,6 +326,7 @@ class MainActivity : ComponentActivity(), Acoes {
         porReligar = false
         aLigar = true
         relogio.removeCallbacks(ligacao)
+        relogio.removeCallbacks(confirmarLente)
         relogio.postDelayed(ligacao, 500)
         atualizar()
     }
@@ -347,12 +353,13 @@ class MainActivity : ComponentActivity(), Acoes {
         val formato = ResolutionSelector.Builder()
             .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
             .build()
-        val nova = Preview.Builder()
+        val atual = plano
+        val larga = atual?.larga?.takeIf { naLarga }
+        val construtorDaPrevisao = Preview.Builder()
             .setResolutionSelector(formato)
             .setTargetRotation(rotacao)
-            .build()
-        nova.setSurfaceProvider(ecra.imagem.surfaceProvider)
-
+        val novaEntrega = Entrega()
+        Camera2Interop.Extender(construtorDaPrevisao).setSessionCaptureCallback(novaEntrega)
         val alta = definicoes.qualidade == "1080"
         val pretendida = if (alta) Quality.FHD else Quality.HD
         val gravacao = Recorder.Builder()
@@ -362,7 +369,17 @@ class MainActivity : ComponentActivity(), Acoes {
             .setAspectRatio(AspectRatio.RATIO_16_9)
             .setTargetVideoEncodingBitRate(if (alta) 8_000_000 else 4_500_000)
             .build()
-        val saida = VideoCapture.withOutput(gravacao)
+        val construtorDoVideo = VideoCapture.Builder(gravacao)
+        // Uma lente interna tem de ser pedida assim: como o placar é desenhado no vídeo,
+        // a CameraX junta as duas saídas e ignora a lente indicada no seletor de câmara
+        val fisica = larga?.fisica
+        if (fisica != null && Build.VERSION.SDK_INT >= 28) {
+            Camera2Interop.Extender(construtorDaPrevisao).setPhysicalCameraId(fisica)
+            Camera2Interop.Extender(construtorDoVideo).setPhysicalCameraId(fisica)
+        }
+        val nova = construtorDaPrevisao.build()
+        nova.setSurfaceProvider(ecra.imagem.surfaceProvider)
+        val saida = construtorDoVideo.build()
         saida.targetRotation = rotacao
 
         p.unbindAll()
@@ -377,9 +394,7 @@ class MainActivity : ComponentActivity(), Acoes {
         previsao = nova
         video = saida
 
-        val atual = plano
-        val larga = atual?.larga
-        camara = if (atual != null && naLarga && larga != null) {
+        camara = if (atual != null && larga != null) {
             try {
                 p.bindToLifecycle(this, camaras!!.seletor(larga), usos)
             } catch (e: Exception) {
@@ -393,9 +408,26 @@ class MainActivity : ComponentActivity(), Acoes {
         } else {
             p.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, usos)
         }
+        entrega = novaEntrega
+        lentePedida = fisica
+        relogio.removeCallbacks(confirmarLente)
+        if (fisica != null) relogio.postDelayed(confirmarLente, 5_000)
         aplicarZoom()
         if (ecra.textoAviso.text.startsWith("A aplicação precisa")) ecra.aviso.visibility = View.GONE
         atualizar()
+    }
+
+    /** Há telemóveis que aceitam o pedido da lente interna e depois não entregam imagem. */
+    private val confirmarLente = Runnable {
+        val atual = plano ?: return@Runnable
+        val visivel = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        if (!naLarga || entrega.imagens > 0 || !visivel || gravador.aGravar || comando.emModoComando) {
+            return@Runnable
+        }
+        plano = PlanoZoom(atual.principal)
+        naLarga = false
+        mostrarAviso("A grande angular não entregou imagem. Ficou a lente principal.")
+        religarCamara()
     }
 
     /** Muda o zoom; troca de lente quando se atravessa o 1× (nunca durante a gravação). */
@@ -482,7 +514,7 @@ class MainActivity : ComponentActivity(), Acoes {
     }
 
     private fun mostrarCamaras() {
-        val relatorio = camaras?.relatorio(plano) ?: return
+        val relatorio = camaras?.relatorio(plano, lentePedida, entrega) ?: return
         AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("Câmaras deste telemóvel")
             .setMessage(relatorio)
@@ -853,6 +885,7 @@ class MainActivity : ComponentActivity(), Acoes {
         }
         e.mostrarExclusoes(Lado.CASA, jogo.casa.exclusoes)
         e.mostrarExclusoes(Lado.FORA, jogo.fora.exclusoes)
+        e.suavizar()
 
         comando.publicar(
             Protocolo.estado(

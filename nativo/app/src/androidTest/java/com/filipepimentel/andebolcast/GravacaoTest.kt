@@ -29,6 +29,7 @@ import androidx.test.espresso.matcher.RootMatchers.withDecorView
 import androidx.test.espresso.matcher.ViewMatchers.hasDescendant
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withId
+import androidx.test.espresso.matcher.ViewMatchers.withSubstring
 import androidx.test.espresso.matcher.ViewMatchers.withTagValue
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -322,6 +323,14 @@ class GravacaoTest {
         tocar("zoom")
         tocar("opcoes")
         onView(withTagValue(equalTo<Any>("info-camaras"))).inRoot(isDialog()).perform(scrollTo(), click())
+        // A câmara tem de dizer que está a entregar imagens (é assim que se confirma a lente)
+        onView(withSubstring("Agora: imagens recebidas")).inRoot(isDialog())
+            .check { vista, erro ->
+                if (erro != null) throw erro
+                val relatorio = (vista as TextView).text.toString()
+                val imagens = Regex("imagens recebidas (\\d+)").find(relatorio)!!.groupValues[1].toInt()
+                assertTrue(relatorio, imagens > 0)
+            }
         captura("camaras")
         cenario.close()
     }
@@ -463,7 +472,7 @@ class GravacaoTest {
         val duracoes = clips.map { duracao(it) }.sorted()
         val completo = duracao("PORTO 0 - AGUAS 0 1ª parte.mp4")
         // O primeiro começa no início do vídeo; o segundo acaba quando a gravação parou
-        val esperadas = listOf(primeiro + 15_000, fim - (segundo - 15_000)).sorted()
+        val esperadas = listOf(primeiro + 10_000, fim - (segundo - 10_000)).sorted()
         val relatorio = "vídeo $completo ms; marcas $primeiro e $segundo, fim $fim; " +
             "destaques $duracoes, esperados $esperadas"
         Log.i("AndebolCastTeste", relatorio)

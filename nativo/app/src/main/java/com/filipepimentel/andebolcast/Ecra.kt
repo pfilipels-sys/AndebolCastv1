@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Color
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -12,6 +13,9 @@ import android.widget.TextView
 import androidx.camera.view.PreviewView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+
+/** 70% da opacidade normal (de 0 a 255). */
+const val OPACIDADE_DOS_BOTOES = 179
 
 /** O que os botões do ecrã principal pedem à aplicação. */
 interface Acoes {
@@ -176,6 +180,15 @@ class Ecra(private val contexto: Context, val deitado: Boolean, private val acoe
         segundos.forEachIndexed { i, s ->
             (caixa.getChildAt(i) as TextView).text = "2' ${Jogo.formatar(s)}  ✕"
         }
+    }
+
+    /**
+     * Deixa o fundo dos botões 30% mais transparente, para se ver o jogo por trás; o texto
+     * fica como está. Chama-se depois de os pintar, porque pintar cria um fundo novo.
+     */
+    fun suavizar(vista: View = comandos) {
+        vista.background?.alpha = OPACIDADE_DOS_BOTOES
+        if (vista is ViewGroup) for (i in 0 until vista.childCount) suavizar(vista.getChildAt(i))
     }
 
     /** Esconde os botões para se ver a imagem toda; o 👁 volta a mostrá-los. */

@@ -2,8 +2,12 @@ package com.filipepimentel.andebolcast
 
 import android.content.Context
 import android.graphics.SurfaceTexture
+import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.CaptureResult
+import android.hardware.camera2.TotalCaptureResult
 import android.os.Build
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.core.CameraInfo
@@ -13,9 +17,30 @@ import java.util.Locale
 import kotlin.math.atan
 import kotlin.math.roundToInt
 
+/** O que a câmara está mesmo a entregar, atualizado a cada imagem. */
+class Entrega : CameraCaptureSession.CaptureCallback() {
+    @Volatile var imagens = 0
+        private set
+    @Volatile var focal: Float? = null
+        private set
+    /** Lentes internas que responderam. */
+    @Volatile var fisicas: Set<String> = emptySet()
+        private set
+
+    @Suppress("DEPRECATION")
+    override fun onCaptureCompleted(s: CameraCaptureSession, pedido: CaptureRequest, r: TotalCaptureResult) {
+        imagens++
+        focal = r.get(CaptureResult.LENS_FOCAL_LENGTH)
+        if (Build.VERSION.SDK_INT >= 28) fisicas = r.physicalCameraResults.keys.toSet()
+    }
+}
+
 /** Descobre as câmaras traseiras do telemóvel, incluindo a grande angular. */
 class Camaras(contexto: Context, private val fornecedor: ProcessCameraProvider) {
     private val gestor = contexto.getSystemService(CameraManager::class.java)
+    private val versao = runCatching {
+        contexto.packageManager.getPackageInfo(contexto.packageName, 0).versionName
+    }.getOrNull() ?: "?"
 
     private fun idDe(info: CameraInfo) = Camera2CameraInfo.from(info).cameraId
 
@@ -77,17 +102,16 @@ class Camaras(contexto: Context, private val fornecedor: ProcessCameraProvider) 
     }
 
     fun seletor(lente: Lente): CameraSelector {
-        val construtor = CameraSelector.Builder().addCameraFilter { lista ->
+        return CameraSelector.Builder().addCameraFilter { lista ->
             lista.filter { idDe(it) == lente.id }
-        }
-        lente.fisica?.let { construtor.setPhysicalCameraId(it) }
-        return construtor.build()
+        }.build()
     }
 
     /** Texto para perceber, num telemóvel concreto, que lentes a aplicação consegue ver. */
-    fun relatorio(plano: PlanoZoom?): String = buildString {
+    fun relatorio(plano: PlanoZoom?, pedida: String?, entrega: Entrega): String = buildString {
         fun n(v: Float) = String.format(Locale.US, "%.2f", v)
         appendLine("Telemóvel: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})")
+        appendLine("Aplicação: versão $versao")
         val listadas = runCatching { gestor.cameraIdList.toList() }.getOrDefault(emptyList())
         val usaveis = fornecedor.availableCameraInfos.map(::idDe)
         fun descrever(id: String, nota: String) {
@@ -118,5 +142,9 @@ class Camaras(contexto: Context, private val fornecedor: ProcessCameraProvider) 
                 (plano.larga?.let { "${it.fisica ?: it.id} (${n(plano.fator)}×)" } ?: "pela principal") +
                 ", zoom ${n(plano.min)}–${n(plano.max)}")
         }
+        appendLine(
+            "Agora: imagens recebidas ${entrega.imagens}, focal ${entrega.focal?.let(::n) ?: "?"} mm" +
+                (pedida?.let { ", lente interna pedida $it, respondeu " + if (it in entrega.fisicas) "sim" else "não" } ?: ""),
+        )
     }.trim()
 }

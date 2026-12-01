@@ -19,15 +19,15 @@ import java.nio.ByteBuffer
 /** Um destaque pedido durante a gravação. [instanteMs] conta a partir do início do vídeo. */
 data class Marca(val instanteMs: Long, val nome: String) {
     companion object {
-        const val ANTES = 15_000L
-        const val DEPOIS = 15_000L
+        const val ANTES = 10_000L
+        const val DEPOIS = 10_000L
     }
 }
 
 data class Destaque(val uri: Uri, val nome: String, val bytes: Long)
 
 /**
- * Cria, para cada marca, um vídeo independente com 15 s antes e 15 s depois, copiado do
+ * Cria, para cada marca, um vídeo independente com 10 s antes e 10 s depois, copiado do
  * vídeo do jogo sem voltar a comprimir (por isso é rápido e não perde qualidade).
  */
 class Destaques(private val contexto: Context) {
