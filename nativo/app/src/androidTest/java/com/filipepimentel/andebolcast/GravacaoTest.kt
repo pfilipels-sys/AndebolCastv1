@@ -7,7 +7,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Base64
@@ -158,7 +161,7 @@ class GravacaoTest {
         return resultado
     }
 
-    private fun duracao(nome: String): Long {
+    private fun endereco(nome: String): Uri {
         val colunas = arrayOf(MediaStore.MediaColumns._ID)
         var id = -1L
         contexto.contentResolver.query(
@@ -166,11 +169,13 @@ class GravacaoTest {
             "${MediaStore.MediaColumns.DISPLAY_NAME} = ?", arrayOf(nome), null,
         )?.use { if (it.moveToFirst()) id = it.getLong(0) }
         assertTrue("Falta o vídeo $nome", id >= 0)
+        return ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
+    }
+
+    private fun duracao(nome: String): Long {
         val leitor = MediaMetadataRetriever()
         return try {
-            leitor.setDataSource(
-                contexto, ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id),
-            )
+            leitor.setDataSource(contexto, endereco(nome))
             leitor.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong()
         } finally {
             leitor.release()
@@ -187,6 +192,26 @@ class GravacaoTest {
         val imagem = instrumentos.uiAutomation.takeScreenshot() ?: return
         val pasta = contexto.getExternalFilesDir("capturas")!!
         File(pasta, "$nome.png").outputStream().use { imagem.compress(Bitmap.CompressFormat.PNG, 90, it) }
+    }
+
+    /** Instantes (ms) em que um vídeo tem uma imagem completa, por onde se pode começar a cortar. */
+    private fun imagensCompletas(nome: String): List<Long> {
+        val extrator = MediaExtractor()
+        return try {
+            extrator.setDataSource(contexto, endereco(nome), null)
+            val faixa = (0 until extrator.trackCount).first {
+                extrator.getTrackFormat(it).getString(MediaFormat.KEY_MIME)!!.startsWith("video/")
+            }
+            extrator.selectTrack(faixa)
+            buildList {
+                while (extrator.sampleTime >= 0) {
+                    if (extrator.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) add(extrator.sampleTime / 1000)
+                    extrator.advance()
+                }
+            }
+        } finally {
+            extrator.release()
+        }
     }
 
     private fun videos(): Map<String, Long> {
@@ -471,15 +496,23 @@ class GravacaoTest {
         assertEquals("Vídeos: ${videos()}", 2, clips.size)
         val duracoes = clips.map { duracao(it) }.sorted()
         val completo = duracao("PORTO 0 - AGUAS 0 1ª parte.mp4")
-        // O primeiro começa no início do vídeo; o segundo acaba quando a gravação parou
-        val esperadas = listOf(primeiro + 10_000, fim - (segundo - 10_000)).sorted()
-        val relatorio = "vídeo $completo ms; marcas $primeiro e $segundo, fim $fim; " +
-            "destaques $duracoes, esperados $esperadas"
+        // O primeiro começa no início do vídeo e acaba 10 s depois da marca
+        val esperado = primeiro + 10_000
+        // O segundo acaba quando a gravação parou, mas só pode começar numa imagem completa.
+        // O telemóvel simulado filma muito devagar e essas imagens ficam afastadas vários
+        // segundos (num telemóvel verdadeiro é cerca de 1 s)
+        val doJogo = "PORTO 0 - AGUAS 0 1ª parte.mp4"
+        val completas = imagensCompletas(doJogo)
+        val antesDoPedido = completas.last { it <= maxOf(0L, segundo - 13_000) }
+        val minimo = fim - (segundo - 10_000) - 5_000
+        val maximo = completo - antesDoPedido + 3_000
+        val relatorio = "vídeo $completo ms; imagens completas $completas; marcas $primeiro e $segundo, " +
+            "fim $fim; destaques $duracoes; o primeiro perto de $esperado, o outro entre $minimo e $maximo"
         Log.i("AndebolCastTeste", relatorio)
         File(contexto.getExternalFilesDir("capturas"), "destaques.txt").writeText(relatorio)
-        for ((real, esperada) in duracoes.zip(esperadas)) {
-            assertTrue(relatorio, real in (esperada - 5_000)..(esperada + 3_000))
-        }
+        assertTrue(relatorio, duracoes.any { it in (esperado - 5_000)..(esperado + 3_000) })
+        assertTrue(relatorio, duracoes.all { it <= maximo.coerceAtLeast(esperado + 3_000) })
+        assertTrue(relatorio, duracoes.all { it >= minOf(minimo, esperado - 5_000) })
         esperar("contar os destaques") { texto("destaques") == "🎞 2" }
         tocar("destaques")
         captura("lista-destaques")
