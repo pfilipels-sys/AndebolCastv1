@@ -23,6 +23,10 @@ const permissions = ['CAMERA', 'RECORD_AUDIO', 'MODIFY_AUDIO_SETTINGS']
   .join('\n');
 edit(path.join(main, 'AndroidManifest.xml'), '</manifest>',
   `${permissions}\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n</manifest>`);
+// Para poder abrir a câmara do telemóvel e fotografar a lista de participantes (Android 11 ou superior)
+edit(path.join(main, 'AndroidManifest.xml'), '</manifest>',
+  '    <queries>\n        <intent>\n            <action android:name="android.media.action.IMAGE_CAPTURE" />\n' +
+  '        </intent>\n    </queries>\n</manifest>');
 
 // Ícones e ecrã de arranque
 for (const dir of fs.readdirSync(res)) {
@@ -59,6 +63,12 @@ android {
             keyPassword "android"
         }
     }
+}
+`);
+// Leitura de texto no telemóvel (lista de participantes), incluída no APK
+fs.appendFileSync(gradle, `
+dependencies {
+    implementation "com.google.mlkit:text-recognition:16.0.1"
 }
 `);
 console.log('Projecto Android preparado');

@@ -748,6 +748,62 @@
       font-weight: 800;
       cursor: pointer;
     }
+    .roster-actions {
+      display: flex;
+      gap: 8px;
+    }
+    .roster-actions button {
+      flex: 1;
+      margin-top: 0;
+      min-height: 44px;
+    }
+    .roster-actions button:disabled {
+      opacity: 0.45;
+    }
+    .roster-actions button.selected {
+      background: #15803d;
+      border-color: #4ade80;
+    }
+    .roster-note {
+      font-size: 12px;
+      color: #cbd5e1;
+      margin: 8px 0;
+      white-space: pre-line;
+    }
+    .roster-head, .roster-row {
+      display: grid;
+      grid-template-columns: 64px 1fr 40px;
+      gap: 6px;
+      align-items: center;
+    }
+    .roster-head {
+      margin: 12px 0 6px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #94a3b8;
+      text-transform: uppercase;
+    }
+    .roster-row {
+      margin-bottom: 6px;
+    }
+    .roster-row input {
+      min-width: 0;
+    }
+    .roster-row input.number {
+      text-align: center;
+      padding: 10px 4px;
+    }
+    .roster-row input.invalid {
+      border-color: #f87171;
+    }
+    .roster-row button {
+      height: 40px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.16);
+      background: #1e293b;
+      color: #fff;
+      cursor: pointer;
+    }
     .team-row button.selected {
       background: #15803d;
       border-color: #4ade80;
@@ -1192,6 +1248,48 @@
     </div>
   </div>
 
+  <!-- Jogadores de uma equipa -->
+  <div class="modal-backdrop" id="playersModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="playersTitle">👕 Jogadores</h2>
+        <button class="close-modal" onclick="closePlayers()" aria-label="Fechar">✕</button>
+      </div>
+
+      <div class="roster-actions">
+        <button class="secondary-btn" id="btnRosterPhoto" onclick="pickRosterImage('inpRosterPhoto')">📷 Tirar foto</button>
+        <button class="secondary-btn" id="btnRosterImage" onclick="pickRosterImage('inpRosterImage')">🖼️ Escolher imagem</button>
+      </div>
+      <input type="file" id="inpRosterPhoto" accept="image/*" capture="environment" onchange="importRosterImage(this)" oncancel="resumeCamera()" style="display:none;" />
+      <input type="file" id="inpRosterImage" accept="image/*" onchange="importRosterImage(this)" oncancel="resumeCamera()" style="display:none;" />
+      <div class="conn-pill" id="rosterStatus" role="status">Fotografa a lista de participantes de perto, a direito e com boa luz.</div>
+
+      <div class="remote-box-card" id="rosterFound" style="display:none;margin:10px 0 0;">
+        <label id="rosterFoundTitle"></label>
+        <div id="rosterColumns" style="display:none;">
+          <div class="roster-note">A imagem tem duas listas. Qual é a desta equipa?</div>
+          <div class="roster-actions">
+            <button class="secondary-btn" data-column="0" onclick="chooseRosterColumn(0)"></button>
+            <button class="secondary-btn" data-column="1" onclick="chooseRosterColumn(1)"></button>
+            <button class="secondary-btn" data-column="all" onclick="chooseRosterColumn('all')">As duas</button>
+          </div>
+        </div>
+        <div class="roster-note" id="rosterPreview"></div>
+        <div class="roster-actions">
+          <button class="primary-btn" id="btnRosterReplace" onclick="applyRoster(false)">Usar esta lista</button>
+          <button class="secondary-btn" id="btnRosterMerge" onclick="applyRoster(true)">Juntar à lista</button>
+        </div>
+        <button class="secondary-btn" onclick="hideFoundRoster()">Ignorar</button>
+      </div>
+
+      <div class="roster-head" id="rosterHead"><span>Camisola</span><span>Nome</span></div>
+      <div id="rosterList"></div>
+      <button class="secondary-btn" onclick="addRosterPlayer()">+ Adicionar jogador</button>
+      <div class="conn-pill" id="rosterSaveStatus" style="color:#fca5a5;"></div>
+      <button class="primary-btn" onclick="saveRoster()">Guardar jogadores</button>
+    </div>
+  </div>
+
   <!-- Destaques -->
   <div class="modal-backdrop" id="clipsModal">
     <div class="modal-card">
@@ -1234,6 +1332,7 @@
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="./jogadores.js"></script>
 
   <script>
     // Verdadeiro quando a aplicação corre instalada como APK (Capacitor)
@@ -2279,7 +2378,9 @@
           if (isOnScoreboard(team, side)) btn.classList.add('selected');
           actions.append(btn);
         });
+        const count = (team.players || []).length;
         actions.append(
+          teamButton(count ? '👕 ' + count : '👕', 'Jogadores', () => openPlayers(team)),
           teamButton('✎', 'Editar', () => editTeam(team)),
           teamButton('🗑', 'Apagar', () => deleteTeamPrompt(team))
         );
@@ -2428,7 +2529,7 @@
       }
       const data = {
         app: 'AndebolCast',
-        teams: teams.map(({ code, name, color, logo }) => ({ code, name, color, logo }))
+        teams: teams.map(({ code, name, color, logo, players }) => ({ code, name, color, logo, players }))
       };
       const file = new Blob([JSON.stringify(data)], { type: 'application/json' });
       if (!(await deliverFile(file, 'andebolcast-equipas.json'))) {
@@ -2449,7 +2550,8 @@
         code,
         name: typeof t.name === 'string' ? t.name.trim().slice(0, 40) : '',
         color: t.color.toLowerCase(),
-        logo: validLogo ? t.logo : ''
+        logo: validLogo ? t.logo : '',
+        players: cleanPlayers(t.players)
       };
     }
 
@@ -2472,7 +2574,10 @@
         const existing = teams.find(t => sameTeam(t, team.code, team.name));
         if (existing) {
           const sides = ['home', 'away'].filter(side => isOnScoreboard(existing, side));
-          Object.assign(existing, team, { logo: team.logo || existing.logo || '' });
+          Object.assign(existing, team, {
+            logo: team.logo || existing.logo || '',
+            players: team.players.length ? team.players : existing.players || []
+          });
           sides.forEach(side => setScoreboardTeam(side, existing));
           updated++;
         } else {
@@ -2504,6 +2609,275 @@
     }
 
     // ===== DESTAQUES: vídeo independente com 10 s antes e 10 s depois =====
+    // Jogadores de cada equipa, escritos à mão ou lidos de uma foto da lista de participantes
+    const MAX_PLAYERS = 60;
+    let rosterTeamId = null;
+    let rosterDraft = [];
+    let rosterSaved = '[]';
+    let rosterFound = null; // resultado da última leitura, à espera de confirmação
+    let rosterColumn = 'all';
+    let rosterRequest = 0; // ignora leituras que acabem depois de a janela fechar
+    let cameraPaused = false;
+
+    function cleanPlayers(list) {
+      if (!Array.isArray(list)) return [];
+      return list.slice(0, MAX_PLAYERS).map(p => {
+        const number = p && /^[1-9]\d?$/.test(p.number) ? String(p.number) : '';
+        const name = p && typeof p.name === 'string' ? p.name.trim().slice(0, 60) : '';
+        return { number, name };
+      }).filter(p => p.number || p.name);
+    }
+
+    function sortPlayers(list) {
+      return list.sort((a, b) => (Number(a.number) || 100) - (Number(b.number) || 100));
+    }
+
+    function rosterTeam() {
+      return teams.find(t => t.id === rosterTeamId);
+    }
+
+    function openPlayers(team) {
+      rosterTeamId = team.id;
+      rosterDraft = cleanPlayers(team.players);
+      rosterSaved = JSON.stringify(rosterDraft);
+      document.getElementById('playersTitle').textContent = '👕 ' + team.code;
+      setRosterStatus('Fotografa a lista de participantes de perto, a direito e com boa luz.');
+      document.getElementById('rosterSaveStatus').textContent = '';
+      setRosterBusy(false);
+      hideFoundRoster();
+      renderRoster();
+      const modal = document.getElementById('playersModal');
+      modal.classList.add('open');
+      modal.querySelector('.modal-card').scrollTop = 0;
+    }
+
+    function closePlayers() {
+      const close = () => {
+        rosterRequest++;
+        rosterTeamId = null;
+        document.getElementById('playersModal').classList.remove('open');
+        resumeCamera();
+      };
+      if (JSON.stringify(cleanPlayers(rosterDraft)) === rosterSaved) return close();
+      askConfirm('Sair sem guardar?', 'As alterações à lista de jogadores perdem-se.', 'Sair sem guardar', close);
+    }
+
+    function setRosterStatus(text, ok = false) {
+      const el = document.getElementById('rosterStatus');
+      el.textContent = text;
+      el.classList.toggle('ok', ok);
+    }
+
+    function setRosterBusy(busy) {
+      document.getElementById('btnRosterPhoto').disabled = busy;
+      document.getElementById('btnRosterImage').disabled = busy;
+    }
+
+    function pickRosterImage(inputId) {
+      if (state.isRecording) {
+        setRosterStatus('Termina primeiro a gravação: a câmara está a ser usada no vídeo.');
+        return;
+      }
+      if (!NATIVE) {
+        setRosterStatus('A leitura de fotos só funciona na aplicação Android. Podes escrever os jogadores à mão.');
+        return;
+      }
+      cameraPaused = true;
+      document.getElementById(inputId).click();
+    }
+
+    // A câmara do telemóvel interrompe a imagem do jogo: volta a ligá-la
+    function resumeCamera() {
+      if (!cameraPaused) return;
+      cameraPaused = false;
+      if (!state.isRecording) initCamera();
+    }
+
+    // Reduz a imagem (com a orientação já corrigida) para a enviar à leitura de texto
+    async function imageForReading(file) {
+      const url = URL.createObjectURL(file);
+      try {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        const scale = Math.min(1, 2800 / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff';
+        g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(img, 0, 0, c.width, c.height);
+        return c.toDataURL('image/jpeg', 0.92).split(',')[1];
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+
+    async function importRosterImage(input) {
+      const file = input.files && input.files[0];
+      input.value = '';
+      resumeCamera();
+      if (file) await readRosterImage(file);
+    }
+
+    async function readRosterImage(file) {
+      const request = ++rosterRequest;
+      hideFoundRoster();
+      setRosterBusy(true);
+      setRosterStatus('A ler a lista…');
+      try {
+        const image = await imageForReading(file);
+        const { words } = await window.Capacitor.Plugins.TextReader.read({ image });
+        if (request !== rosterRequest) return;
+        const found = RosterParser.parse(words);
+        if (!found.players.length) {
+          setRosterStatus('Não encontrei jogadores com número nesta imagem. Tenta mais de perto, a direito e com boa luz.');
+          return;
+        }
+        showFoundRoster(found);
+      } catch (e) {
+        console.warn('Não foi possível ler a lista:', e);
+        if (request === rosterRequest) setRosterStatus('Não foi possível ler essa imagem. Tenta outra vez.');
+      } finally {
+        if (request === rosterRequest) setRosterBusy(false);
+      }
+    }
+
+    function foundPlayers() {
+      return rosterFound.players.filter(p => rosterColumn === 'all' || p.column === rosterColumn);
+    }
+
+    function showFoundRoster(found) {
+      rosterFound = found;
+      rosterColumn = 'all';
+      const two = found.columns === 2;
+      document.getElementById('rosterColumns').style.display = two ? 'block' : 'none';
+      if (two) {
+        [['0', 'Esquerda'], ['1', 'Direita']].forEach(([column, text]) => {
+          const total = found.players.filter(p => p.column === Number(column)).length;
+          document.querySelector('#rosterColumns [data-column="' + column + '"]').textContent = text + ' (' + total + ')';
+        });
+        chooseRosterColumn(0);
+      } else {
+        renderFoundRoster();
+      }
+      document.getElementById('rosterFound').style.display = 'block';
+      setRosterStatus('Confirma a lista antes de a usar.', true);
+      document.getElementById('rosterFound').scrollIntoView({ block: 'nearest' });
+    }
+
+    function chooseRosterColumn(column) {
+      rosterColumn = column;
+      document.querySelectorAll('#rosterColumns [data-column]').forEach(btn => {
+        btn.classList.toggle('selected', btn.dataset.column === String(column));
+      });
+      renderFoundRoster();
+    }
+
+    function renderFoundRoster() {
+      const list = foundPlayers();
+      document.getElementById('rosterFoundTitle').textContent = 'Encontrei ' + list.length + ' jogador(es)';
+      document.getElementById('rosterPreview').textContent =
+        list.map(p => (p.number || '?') + '  ' + p.name).join('\n');
+      const hasPlayers = cleanPlayers(rosterDraft).length > 0;
+      document.getElementById('btnRosterReplace').textContent = hasPlayers ? 'Substituir a lista' : 'Usar esta lista';
+      document.getElementById('btnRosterMerge').style.display = hasPlayers ? '' : 'none';
+    }
+
+    function hideFoundRoster() {
+      rosterFound = null;
+      document.getElementById('rosterFound').style.display = 'none';
+    }
+
+    function applyRoster(merge) {
+      if (!rosterFound) return;
+      const incoming = foundPlayers().map(({ number, name }) => ({ number, name }));
+      let list = incoming;
+      if (merge) {
+        // O mesmo número de camisola (ou o mesmo nome sem número) é actualizado
+        list = cleanPlayers(rosterDraft);
+        incoming.forEach(p => {
+          const same = list.find(o => p.number ? o.number === p.number : o.name.toLowerCase() === p.name.toLowerCase());
+          if (same) same.name = p.name;
+          else list.push(p);
+        });
+      }
+      rosterDraft = sortPlayers(list).slice(0, MAX_PLAYERS);
+      hideFoundRoster();
+      renderRoster();
+      setRosterStatus('Corrige o que for preciso e toca em "Guardar jogadores".', true);
+      document.getElementById('rosterHead').scrollIntoView({ block: 'start' });
+    }
+
+    function renderRoster() {
+      const list = document.getElementById('rosterList');
+      list.textContent = '';
+      document.getElementById('rosterHead').style.display = rosterDraft.length ? 'grid' : 'none';
+      rosterDraft.forEach(player => {
+        const row = document.createElement('div');
+        row.className = 'roster-row';
+        const number = document.createElement('input');
+        number.type = 'text';
+        number.className = 'number';
+        number.inputMode = 'numeric';
+        number.maxLength = 2;
+        number.value = player.number;
+        number.setAttribute('aria-label', 'Número da camisola');
+        number.oninput = () => {
+          number.value = number.value.replace(/\D/g, '').replace(/^0+/, '');
+          player.number = number.value;
+          number.classList.remove('invalid');
+        };
+        const name = document.createElement('input');
+        name.type = 'text';
+        name.maxLength = 60;
+        name.value = player.name;
+        name.setAttribute('aria-label', 'Nome do jogador');
+        name.oninput = () => { player.name = name.value; };
+        const remove = teamButton('✕', 'Remover jogador', () => {
+          rosterDraft = rosterDraft.filter(p => p !== player);
+          renderRoster();
+        });
+        row.append(number, name, remove);
+        list.append(row);
+      });
+    }
+
+    function addRosterPlayer() {
+      if (rosterDraft.length >= MAX_PLAYERS) return;
+      rosterDraft.push({ number: '', name: '' });
+      renderRoster();
+      document.querySelector('#rosterList .roster-row:last-child input').focus();
+    }
+
+    function saveRoster() {
+      const statusEl = document.getElementById('rosterSaveStatus');
+      const team = rosterTeam();
+      if (!team) return;
+      const list = cleanPlayers(rosterDraft);
+      const repeated = [...new Set(list.map(p => p.number).filter((n, i, all) => n && all.indexOf(n) !== i))];
+      if (repeated.length) {
+        statusEl.textContent = 'Há números de camisola repetidos: ' + repeated.join(', ') + '.';
+        document.querySelectorAll('#rosterList input.number').forEach(el => {
+          el.classList.toggle('invalid', repeated.includes(el.value));
+        });
+        return;
+      }
+      statusEl.textContent = '';
+      rosterDraft = sortPlayers(list);
+      team.players = rosterDraft.map(p => ({ ...p }));
+      rosterSaved = JSON.stringify(rosterDraft);
+      if (!storeTeams()) {
+        statusEl.textContent = 'Não foi possível guardar no telemóvel. A lista perde-se ao fechar.';
+        return;
+      }
+      renderRoster();
+      renderTeamList();
+      showToast('✅ ' + team.players.length + ' jogador(es) guardado(s) em ' + team.code);
+      closePlayers();
+    }
+
     const HL_PRE = 10000;
     const HL_POST = 10000;
     const videoBitrate = () => state.quality === '1080' ? 8000000 : 4500000;
