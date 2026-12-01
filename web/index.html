@@ -80,7 +80,7 @@
     }
 
     .glass-btn {
-      background: rgba(15, 23, 42, 0.62);
+      background: rgba(15, 23, 42, 0.43);
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
       border: 1px solid rgba(255, 255, 255, 0.18);
@@ -101,11 +101,11 @@
     }
     .glass-btn.remote-active {
       border-color: rgba(52, 211, 153, 0.7);
-      background: rgba(6, 95, 70, 0.72);
+      background: rgba(6, 95, 70, 0.5);
       color: #a7f3d0;
     }
     .rec-btn.recording {
-      background: rgba(220, 38, 38, 0.78);
+      background: rgba(220, 38, 38, 0.55);
       border-color: rgba(254, 202, 202, 0.6);
       animation: pulseRec 1.5s infinite;
     }
@@ -154,7 +154,7 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      background: rgba(234, 179, 8, 0.88);
+      background: rgba(234, 179, 8, 0.62);
       color: #090d16;
       font-weight: 800;
       font-size: 12px;
@@ -177,7 +177,7 @@
       padding: 9px 8px;
       border-radius: 12px;
       border: 1px solid rgba(250, 204, 21, 0.45);
-      background: rgba(161, 98, 7, 0.58);
+      background: rgba(161, 98, 7, 0.41);
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
       color: #fef08a;
@@ -200,7 +200,7 @@
       height: 64px;
       border-radius: 16px;
       border: 1px solid rgba(255, 255, 255, 0.28);
-      background: rgba(15, 23, 42, 0.65);
+      background: rgba(15, 23, 42, 0.46);
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
       color: #fff;
@@ -231,7 +231,7 @@
       height: 64px;
       border-radius: 14px;
       border: 1px solid rgba(255, 255, 255, 0.18);
-      background: rgba(15, 23, 42, 0.58);
+      background: rgba(15, 23, 42, 0.41);
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
       color: #cbd5e1;
@@ -257,7 +257,7 @@
       padding: 12px 16px;
       border-radius: 16px;
       border: 1px solid rgba(255, 255, 255, 0.25);
-      background: rgba(22, 163, 74, 0.72);
+      background: rgba(22, 163, 74, 0.5);
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
       color: #fff;
@@ -269,7 +269,7 @@
       box-shadow: 0 4px 16px rgba(0,0,0,0.35);
     }
     .clock-toggle-btn.running {
-      background: rgba(217, 119, 6, 0.76);
+      background: rgba(217, 119, 6, 0.53);
     }
     .clock-toggle-btn:active {
       transform: scale(0.94);
@@ -283,7 +283,7 @@
       height: 38px;
       border-radius: 50%;
       border: 1px solid rgba(255, 255, 255, 0.2);
-      background: rgba(15, 23, 42, 0.62);
+      background: rgba(15, 23, 42, 0.43);
       backdrop-filter: blur(8px);
       color: #fff;
       font-size: 14px;
@@ -616,7 +616,7 @@
 
     /* Microfone desligado: bem visível */
     #btnMic.muted {
-      background: rgba(220, 38, 38, 0.9);
+      background: rgba(220, 38, 38, 0.63);
       border-color: #fca5a5;
     }
 
@@ -626,7 +626,7 @@
       padding: 11px 10px;
       border-radius: 16px;
       border: 2px solid #fde047;
-      background: rgba(202, 138, 4, 0.85);
+      background: rgba(202, 138, 4, 0.6);
       color: #fff;
       font-size: 13px;
       font-weight: 900;
@@ -634,7 +634,7 @@
       white-space: nowrap;
     }
     .highlight-btn:active { transform: scale(0.94); }
-    .highlight-btn.busy { background: rgba(220, 38, 38, 0.85); animation: pulseRec 1.5s infinite; }
+    .highlight-btn.busy { background: rgba(220, 38, 38, 0.6); animation: pulseRec 1.5s infinite; }
     .highlight-btn.unavailable { opacity: 0.5; }
     .clip-actions { margin-top: 8px; flex-wrap: wrap; }
     .clip-actions button {
@@ -679,7 +679,7 @@
       margin-bottom: 8px;
       padding: 6px 8px;
       border-radius: 14px;
-      background: rgba(15, 23, 42, 0.7);
+      background: rgba(15, 23, 42, 0.49);
       border: 1px solid rgba(255, 255, 255, 0.18);
       pointer-events: auto;
     }
@@ -1134,7 +1134,7 @@
         <div class="form-group full">
           <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:#e2e8f0;">
             <input type="checkbox" id="inpHighlights" checked style="width:18px;height:18px;" />
-            Botão Destaque (15 s antes e 15 s depois)
+            Botão Destaque (10 s antes e 10 s depois)
           </label>
         </div>
       </div>
@@ -2506,9 +2506,9 @@
       );
     }
 
-    // ===== DESTAQUES: vídeo independente com 15 s antes e 15 s depois =====
-    const HL_PRE = 15000;
-    const HL_POST = 15000;
+    // ===== DESTAQUES: vídeo independente com 10 s antes e 10 s depois =====
+    const HL_PRE = 10000;
+    const HL_POST = 10000;
     const videoBitrate = () => state.quality === '1080' ? 8000000 : 4500000;
     const highlightBitrate = () => state.quality === '1080' ? 6000000 : 3000000;
     let hlBuffer = null;   // gravação contínua que guarda os últimos segundos
@@ -2760,7 +2760,7 @@
       return buffer;
     }
 
-    // Alternativa (ex.: MP4): gravações sobrepostas; o destaque começa 15 a 30 s antes
+    // Alternativa (ex.: MP4): gravações sobrepostas; o destaque começa 10 a 20 s antes
     function createSegmentBuffer(mimeType) {
       let segments = [];
       function startSegment() {
@@ -3352,8 +3352,10 @@
         const scale = res * Math.max(0.72, Math.min(1.5, cw / res / 920));
         const boxH = Math.round(44 * scale);
         const hasCrest = state.showCrest && clubCrest.complete && clubCrest.naturalWidth > 0;
-        const crestBoxW = hasCrest ? Math.round(44 * scale) : 0;
-        const colorStripW = Math.round(7 * scale);
+        // O placar tem as pontas em meia-lua, com a cor de cada equipa
+        const radius = boxH / 2;
+        // O emblema fica à parte, num círculo antes do placar
+        const crestSpace = hasCrest ? boxH + Math.round(6 * scale) : 0;
         ctx.font = `800 ${Math.round(16 * scale)}px sans-serif`;
         const nameWidth = (name) => Math.round(Math.min(140 * scale,
           Math.max(78 * scale, ctx.measureText(name).width + 14 * scale)));
@@ -3365,8 +3367,9 @@
         const awayLogo = readyLogo(state.awayLogo);
         const logoBoxW = Math.round(44 * scale);
         const logoPad = Math.round(3 * scale);
-        const totalW = crestBoxW + (colorStripW + scoreBoxW) * 2 + homeNameW + awayNameW + clockBoxW +
+        const boardW = (radius + scoreBoxW) * 2 + homeNameW + awayNameW + clockBoxW +
           (homeLogo ? logoBoxW : 0) + (awayLogo ? logoBoxW : 0);
+        const totalW = crestSpace + boardW;
 
         const margin = Math.round(20 * scale);
         const penH = Math.round(22 * scale);
@@ -3395,21 +3398,31 @@
         ctx.shadowBlur = 12 * scale;
         ctx.shadowOffsetY = 4 * scale;
 
-        roundRect(ctx, startX, startY, totalW, boxH, 8 * scale);
+        const boardX = startX + crestSpace;
         ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+        if (hasCrest) {
+          ctx.beginPath();
+          ctx.arc(startX + radius, startY + radius, radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        roundRect(ctx, boardX, startY, boardW, boxH, radius);
         ctx.fill();
         ctx.restore();
 
-        let curX = startX;
+        if (hasCrest) drawTeamLogo(clubCrest, startX, startY, boxH, boxH, logoPad);
 
-        if (hasCrest) {
-          drawTeamLogo(clubCrest, curX, startY, crestBoxW, boxH, logoPad);
-          curX += crestBoxW;
-        }
+        // Meia-lua de uma das pontas do placar
+        const drawEnd = (color, centerX, left) => {
+          ctx.beginPath();
+          ctx.arc(centerX, startY + radius, radius, -Math.PI / 2, Math.PI / 2, left);
+          ctx.closePath();
+          ctx.fillStyle = color;
+          ctx.fill();
+        };
 
-        ctx.fillStyle = state.homeColor;
-        ctx.fillRect(curX, startY, colorStripW, boxH);
-        curX += colorStripW;
+        let curX = boardX;
+        drawEnd(state.homeColor, curX + radius, true);
+        curX += radius;
 
         if (homeLogo) {
           drawTeamLogo(homeLogo, curX, startY, logoBoxW, boxH, logoPad);
@@ -3458,16 +3471,15 @@
           curX += logoBoxW;
         }
 
-        ctx.fillStyle = state.awayColor;
-        ctx.fillRect(curX, startY, colorStripW, boxH);
+        drawEnd(state.awayColor, curX, false);
 
         const penY = isBottom
           ? startY - penH - Math.round(4 * scale)
           : startY + boxH + Math.round(4 * scale);
 
         state.homePenalties.forEach((sec, idx) => {
-          const px = startX + idx * (penW + Math.round(4 * scale));
-          roundRect(ctx, px, penY, penW, penH, 5 * scale);
+          const px = boardX + Math.round(12 * scale) + idx * (penW + Math.round(4 * scale));
+          roundRect(ctx, px, penY, penW, penH, penH / 2);
           ctx.fillStyle = '#facc15';
           ctx.fill();
           ctx.fillStyle = '#090d16';
@@ -3477,8 +3489,8 @@
         });
 
         state.awayPenalties.forEach((sec, idx) => {
-          const px = startX + totalW - penW - idx * (penW + Math.round(4 * scale));
-          roundRect(ctx, px, penY, penW, penH, 5 * scale);
+          const px = boardX + boardW - Math.round(12 * scale) - penW - idx * (penW + Math.round(4 * scale));
+          roundRect(ctx, px, penY, penW, penH, penH / 2);
           ctx.fillStyle = '#facc15';
           ctx.fill();
           ctx.fillStyle = '#090d16';
