@@ -67,7 +67,9 @@ class Marcador(private val emblema: Bitmap? = null) {
         // Fica afastado dos botões: ao alto estes ocupam mais altura
         val aoAlto = ch > cw
         val deBaixo = if (aoAlto) max(px(112), ch * 0.24f) else px(112)
-        val deCima = if (aoAlto) max(px(58), ch * 0.13f) else px(58)
+        // Com a imagem a encher um ecrã comprido, o topo dela fica atrás das duas filas de botões
+        val folgaEmCima = if (ch >= cw * 1.9f) 0.19f else 0.13f
+        val deCima = if (aoAlto) max(px(58), ch * folgaEmCima) else px(58)
         var y = if (q.posicao.emBaixo) ch - alturaCaixa - deBaixo else deCima
         x = max(8f, x)
         y = max(8f, min(ch - alturaCaixa - px(8), y))

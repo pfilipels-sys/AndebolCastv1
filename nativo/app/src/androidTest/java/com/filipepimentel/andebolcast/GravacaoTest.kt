@@ -252,22 +252,43 @@ class GravacaoTest {
             .putString("fora.nome", "INTEIRO")
             .commit()
         abrir()
-        captura("ecra-inteiro")
+        verificarEcraInteiro("ao-alto")
+        // Deita o telemóvel (em automático a aplicação segue o sensor, que no simulado não muda)
+        comandoDoSistema("wm fixed-to-user-rotation enabled")
+        comandoDoSistema("wm user-rotation lock 1")
+        try {
+            esperar("deitar o ecrã") { aoBaixo() && naVista("gravar") { it.isEnabled } }
+            SystemClock.sleep(4_000)
+            verificarEcraInteiro("deitado")
+        } finally {
+            comandoDoSistema("wm user-rotation free")
+            comandoDoSistema("wm fixed-to-user-rotation default")
+        }
+        cenario.close()
+    }
+
+    /** Grava um pouco e confirma que o vídeo tem a forma do ecrã. */
+    private fun verificarEcraInteiro(nome: String) {
+        captura("ecra-inteiro-$nome")
         var forma = 0f
         cenario.onActivity {
             forma = it.window.decorView.width.toFloat() / it.window.decorView.height
         }
         gravar(2)
-        captura("ecra-inteiro-a-gravar")
+        captura("ecra-inteiro-$nome-a-gravar")
         pararEEsperar()
         val (largura, altura) = tamanhoNoAviso()
         val doVideo = largura.toFloat() / altura
         val relatorio = "ecrã $forma, vídeo $largura×$altura ($doVideo)"
         Log.i("AndebolCastTeste", relatorio)
-        File(contexto.getExternalFilesDir("capturas"), "ecra-inteiro.txt").writeText(relatorio)
-        // O vídeo tem a forma do ecrã (o codificador pode acertar as medidas em poucos pontos)
+        File(contexto.getExternalFilesDir("capturas"), "ecra-inteiro-$nome.txt").writeText(relatorio)
+        // O codificador pode acertar as medidas em poucos pontos
         assertTrue(relatorio, kotlin.math.abs(doVideo / forma - 1f) < 0.04f)
-        cenario.close()
+    }
+
+    private fun comandoDoSistema(comando: String) {
+        val saida = instrumentos.uiAutomation.executeShellCommand(comando)
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(saida).use { it.readBytes() }
     }
 
     @Test
