@@ -563,7 +563,7 @@ class GravacaoTest {
         tocar("destaque")
         captura("destaque-tipos", espera = 300)
         escolherTipo("Contra ataque")
-        assertTrue(texto("destaque"), texto("destaque").contains("A gravar"))
+        esperar("o destaque a decorrer") { texto("destaque").contains("A gravar") }
         tocar("destaque") // um de cada vez
         captura("destaque-a-decorrer")
         esperar("acabar o primeiro destaque", 90_000) { texto("destaque") == "⭐ DESTAQUE" }
