@@ -89,3 +89,18 @@ test('imagem sem jogadores', () => {
   assert.deepStrictEqual(parse(words([[60, 40, 'Pavilhão Municipal'], [60, 100, 'Entrada livre']])).players, []);
   assert.deepStrictEqual(parse([]).players, []);
 });
+
+test('aplicação da federação: nome e ano, com nomes em duas linhas e ecrãs que se repetem', () => {
+  const entries = [['Ana Catarina Rodrigues Santos', null, '2009'], ['Beatriz Oliveira Ferreira Rodrigues', 'Goncalves', '2010'],
+    ['Diana Silva Pimentel', null, '2012']];
+  const lines = [[208, 160, 'Clube Andebol S. Felix Ma…', 50], [47, 780, 'Jogadores Jogos', 40], [47, 910, 'Jogadores (11)', 40]];
+  let y = 1010;
+  entries.forEach(([first, second, year]) => {
+    lines.push([208, y, first, 44]);
+    if (second) { y += 69; lines.push([208, y, second, 44]); }
+    y += 62; lines.push([208, y, year, 40]);
+    y += 130;
+  });
+  assert.deepStrictEqual(list(parse(words(lines))),
+    ['Ana Catarina Rodrigues Santos', 'Beatriz Oliveira Ferreira Rodrigues Goncalves', 'Diana Silva Pimentel']);
+});

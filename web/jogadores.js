@@ -73,6 +73,7 @@
   }
 
   function classify(word) {
+    if (/^(19|20)\d{2}$/.test(word.text)) return Object.assign(word, { kind: 'year' });
     const number = shirtNumber(word.text);
     if (number !== null) return Object.assign(word, { kind: 'number', number });
     const lower = word.text.toLowerCase().replace(/[,;:]+$/, '');
@@ -158,15 +159,43 @@
     return text.slice(0, 60);
   }
 
+  // Listas sem número de camisola (nome e ano de nascimento por baixo, até em duas linhas): jogadores sem número
+  function namesWithYears(rows) {
+    const isYear = r => r.words.some(w => w.kind === 'year');
+    const years = rows.filter(r => isYear(r) && !r.words.some(w => w.kind === 'name' && w.text.length >= 3));
+    if (years.length < 2) return [];
+    const ref = median(years.map(r => r.words[0].x0));
+    const sorted = rows.slice().sort((a, b) => a.cy - b.cy);
+    const players = [];
+    sorted.forEach((row, i) => {
+      if (!years.includes(row)) return;
+      const parts = [];
+      let below = row;
+      for (let j = i - 1; j >= 0; j--) {
+        const r = sorted[j];
+        const names = r.words.filter(w => w.kind === 'name');
+        if (isYear(r) || !names.length || below.cy - r.cy > 2.2 * r.h || Math.abs(names[0].x0 - ref) > 1.5 * r.h) break;
+        parts.unshift(names.map(w => w.text).join(' '));
+        below = r;
+      }
+      if (parts.length) players.push({ number: '', name: formatName(parts.join(' ').split(' ')), column: 0 });
+    });
+    return players;
+  }
+
   // Devolve { players: [{ number, name, column }], columns: 1 ou 2 }
   function parse(rawWords) {
     const words = straighten((rawWords || []).filter(w => w && w.points && w.points.length >= 8 && w.text))
       .flatMap(splitGlued).map(classify);
     if (!words.length) return { players: [], columns: 1 };
+    // Fotografias e símbolos lidos como "números" têm uma altura fora do normal
+    const typical = median(words.map(w => w.h));
+    for (let i = words.length - 1; i >= 0; i--) if (words[i].h > 1.8 * typical) words.splice(i, 1);
 
     const groups = [];
     const loose = [];
-    toRows(words).forEach(row => {
+    const allRows = toRows(words);
+    allRows.forEach(row => {
       if (row.words.some(w => w.kind === 'official')) return;
       const read = readRow(row);
       groups.push(...read.names);
@@ -186,7 +215,15 @@
     });
 
     const numbered = groups.filter(g => g.number !== null);
-    if (!numbered.length) return { players: [], columns: 1 };
+    // Poucos números (por exemplo, a percentagem da bateria) e vários nomes com ano: é uma lista sem camisolas
+    const byYear = numbered.length < 3 ? namesWithYears(allRows) : [];
+    if (!numbered.length || byYear.length >= 3) {
+      const seenNames = new Set();
+      return {
+        players: (byYear.length ? byYear : namesWithYears(allRows)).filter(p => p.name && !seenNames.has(p.name.toLowerCase()) && seenNames.add(p.name.toLowerCase())),
+        columns: 1
+      };
+    }
 
     // Nomes completos no meio da lista cujo número não foi lido: entram sem número, para completar à mão
     const top = Math.min(...numbered.map(g => g.cy));

@@ -2763,7 +2763,9 @@
         renderFoundRoster();
       }
       document.getElementById('rosterFound').style.display = 'block';
-      setRosterStatus('Confirma a lista antes de a usar.', true);
+      setRosterStatus(found.players.some(p => !p.number)
+        ? 'Esta lista não traz o número da camisola: depois de a usar, preenche-o à mão. Confirma os nomes.'
+        : 'Confirma a lista antes de a usar.', true);
       document.getElementById('rosterFound').scrollIntoView({ block: 'nearest' });
     }
 
