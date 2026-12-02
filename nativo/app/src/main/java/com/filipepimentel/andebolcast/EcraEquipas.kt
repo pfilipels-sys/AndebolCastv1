@@ -46,6 +46,7 @@ class EcraEquipas(
     private val pedirExportacao: () -> Unit,
     private val pedirImportacao: () -> Unit,
     private val pedirFoto: (Boolean) -> Unit,
+    private val pedirFotoDoJogador: () -> Unit,
     private val aoFechar: () -> Unit,
 ) {
     private val contexto = atividade.temaDeJanela()
@@ -170,7 +171,7 @@ class EcraEquipas(
 
     private fun abrirJogadores(e: EquipaGuardada) {
         jogadoresAberta = EcraJogadores(
-            atividade, e, pedirFoto,
+            atividade, e, pedirFoto, pedirFotoDoJogador,
             aGuardar = { jogadores ->
                 val nova = e.copy(jogadores = jogadores)
                 val guardada = lista.substituir(lista.equipas.map { if (it.id == e.id) nova else it })
@@ -179,6 +180,10 @@ class EcraEquipas(
             },
             aoFechar = { jogadoresAberta = null },
         ).also { it.mostrar() }
+    }
+
+    fun fotoDoJogador(imagem: android.net.Uri?) {
+        jogadoresAberta?.fotoDoJogador(imagem)
     }
 
     fun aLerFoto() {

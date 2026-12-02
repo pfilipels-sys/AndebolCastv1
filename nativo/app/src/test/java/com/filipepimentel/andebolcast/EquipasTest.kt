@@ -53,6 +53,10 @@ class EquipasTest {
     fun nomeDoDestaque() {
         val j = Jogo()
         j.segundos = 754
-        assertEquals("destaque-CASFM-vs-FORA-P1-12m34s", j.nomeDestaque())
+        j.casa.golos = 12
+        j.fora.golos = 10
+        assertEquals("CASFM vs FORA 12-10 Contra ataque", j.nomeDestaque("Contra ataque"))
+        assertEquals("CASFM vs FORA 12-10 Destaque", j.nomeDestaque())
+        assertEquals(5, Jogo.TIPOS_DESTAQUE.size)
     }
 }

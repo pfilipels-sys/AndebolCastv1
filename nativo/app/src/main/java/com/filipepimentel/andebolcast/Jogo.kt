@@ -42,6 +42,8 @@ enum class Posicao(val titulo: String) {
 
 class Jogo {
     companion object {
+        /** Tipos de destaque, mostrados quando se toca no botão de destaque. */
+        val TIPOS_DESTAQUE = listOf("Contra ataque", "Falha técnica", "Jogada bonita", "7 metros", "Falta perigosa")
         val PARTES = listOf("1ª PARTE", "2ª PARTE", "PROL. 1", "PROL. 2")
         private val PARTES_FICHEIRO =
             listOf("1ª parte", "2ª parte", "prolongamento 1", "prolongamento 2")
@@ -154,9 +156,7 @@ class Jogo {
         casa.logo, fora.logo, mostrarEmblema,
     )
 
-    /** Nome do vídeo de um destaque, por exemplo "destaque-CASFM-vs-FORA-P1-12m34s". */
-    fun nomeDestaque(): String {
-        val tempo = formatar(segundos).replace(":", "m") + "s"
-        return "destaque-${limpar(casa.nome)}-vs-${limpar(fora.nome)}-P${parte + 1}-$tempo"
-    }
+    /** Nome do vídeo de um destaque, por exemplo "Lusitanos vs CASFM 12-10 Contra ataque". */
+    fun nomeDestaque(tipo: String? = null): String =
+        "${limpar(casa.nome)} vs ${limpar(fora.nome)} ${casa.golos}-${fora.golos} ${tipo ?: "Destaque"}".trim()
 }

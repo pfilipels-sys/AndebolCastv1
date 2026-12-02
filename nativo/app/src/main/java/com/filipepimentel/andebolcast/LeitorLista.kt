@@ -12,7 +12,17 @@ import kotlin.math.sin
 /** Uma palavra lida numa foto, com os quatro cantos (x0,y0, x1,y1, x2,y2, x3,y3), a começar em cima à esquerda. */
 class PalavraLida(val texto: String, val pontos: List<Int>)
 
-data class JogadorLido(val numero: String, val nome: String, val coluna: Int)
+/** Onde está a fotografia do jogador na imagem: centro e lado do quadrado, em pixels da imagem. */
+data class Caixa(val cx: Double, val cy: Double, val lado: Double)
+
+data class JogadorLido(
+    val numero: String,
+    val nome: String,
+    val coluna: Int,
+    val caixa: Caixa? = null,
+    /** Fotografia já recortada ("data:image/jpeg;base64,…"), preenchida depois da leitura. */
+    val foto: String = "",
+)
 
 data class ListaLida(val jogadores: List<JogadorLido>, val colunas: Int)
 
@@ -59,6 +69,8 @@ object LeitorLista {
         if (lista.isEmpty()) 0.0 else lista.sorted()[lista.size / 2]
 
     /** Endireita a imagem: mede a inclinação das palavras compridas e roda tudo ao contrário. */
+    private var inclinacao = 0.0
+
     private fun endireitar(palavras: List<PalavraLida>): List<Palavra> {
         val angulos = palavras.mapNotNull { w ->
             val p = w.pontos
@@ -71,6 +83,7 @@ object LeitorLista {
             }
         }
         val angulo = mediana(angulos)
+        inclinacao = angulo
         val c = cos(-angulo)
         val s = sin(-angulo)
         return palavras.mapNotNull { w ->
@@ -235,6 +248,7 @@ object LeitorLista {
         ordenadas.forEachIndexed { i, linha ->
             if (linha !in anos) return@forEachIndexed
             val partes = ArrayDeque<String>()
+            var primeira: Linha? = null
             var abaixo = linha
             for (j in i - 1 downTo 0) {
                 val l = ordenadas[j]
@@ -245,9 +259,16 @@ object LeitorLista {
                     break
                 }
                 partes.addFirst(nomes.joinToString(" ") { it.texto })
+                primeira = l
                 abaixo = l
             }
-            if (partes.isNotEmpty()) jogadores += JogadorLido("", formatarNome(partes.joinToString(" ").split(" ")), 0)
+            if (partes.isNotEmpty()) {
+                // A fotografia redonda fica à esquerda do nome, a meio da altura do nome e do ano
+                val h = primeira!!.h
+                // Só se a imagem estiver direita: com a folha inclinada o recorte falharia
+                val caixa = if (abs(inclinacao) < 0.05) Caixa(referencia - 2.9 * h, (primeira.cy + linha.cy) / 2, 3.2 * h) else null
+                jogadores += JogadorLido("", formatarNome(partes.joinToString(" ").split(" ")), 0, caixa)
+            }
         }
         return jogadores
     }

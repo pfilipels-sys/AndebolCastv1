@@ -12,6 +12,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -22,16 +23,17 @@ class EcraJogadores(
     private val equipa: EquipaGuardada,
     /** Pede a foto: true para tirar uma foto, false para escolher uma imagem. */
     private val pedirFoto: (Boolean) -> Unit,
+    private val pedirFotoDoJogador: () -> Unit,
     private val aGuardar: (List<Jogador>) -> Boolean,
     private val aoFechar: () -> Unit,
 ) {
     private val contexto = atividade.temaDeJanela()
-    private val rascunho = Equipas.limparJogadores(equipa.jogadores).map { Linha(it.numero, it.nome) }.toMutableList()
+    private val rascunho = Equipas.limparJogadores(equipa.jogadores).map { Linha(it.numero, it.nome, it.foto) }.toMutableList()
     private var guardado = Equipas.limparJogadores(equipa.jogadores)
     private val linhas = LinearLayout(contexto).apply { orientation = LinearLayout.VERTICAL }
     private val estado = TextView(contexto).apply {
         tag = "jogadores-estado"
-        text = "Fotografe a lista de participantes de perto, a direito e com boa luz."
+        text = "Fotografe a lista de participantes de perto, a direito e com boa luz. Toque na foto de um jogador para a mudar; mantenha para a tirar."
         setTextColor(0xFFCBD5E1.toInt())
     }
     private val estadoGuardar = TextView(contexto).apply { setTextColor(0xFFFCA5A5.toInt()) }
@@ -45,7 +47,23 @@ class EcraJogadores(
     private var lida: ListaLida? = null
     private var coluna: Int? = null // null = todas
 
-    private class Linha(var numero: String, var nome: String)
+    private class Linha(var numero: String, var nome: String, var foto: String = "")
+
+    private var aDarFoto: Linha? = null
+
+    /** Foto escolhida na galeria para o jogador tocado; null se não abriu. */
+    fun fotoDoJogador(imagem: android.net.Uri?) {
+        val linha = aDarFoto ?: return
+        aDarFoto = null
+        if (imagem == null) return
+        val foto = LeitorFoto.miniatura(contexto, imagem)
+        if (foto == null) {
+            mensagem("Não foi possível abrir essa imagem.")
+        } else {
+            linha.foto = foto
+            desenhar()
+        }
+    }
 
     fun mostrar() {
         val corpo = LinearLayout(contexto).apply {
@@ -95,7 +113,7 @@ class EcraJogadores(
         desenhar()
     }
 
-    private fun atuais() = Equipas.limparJogadores(rascunho.map { Jogador(it.numero, it.nome) })
+    private fun atuais() = Equipas.limparJogadores(rascunho.map { Jogador(it.numero, it.nome, it.foto) })
 
     private fun fechar() {
         if (atuais() == guardado) {
@@ -171,7 +189,8 @@ class EcraJogadores(
             ))
         }
         val lista = escolhidos()
-        encontrados.addView(contexto.titulo("Encontrei ${lista.size} jogador(es)"))
+        val comFoto = lista.count { it.foto.isNotEmpty() }
+        encontrados.addView(contexto.titulo("Encontrei ${lista.size} jogador(es)" + if (comFoto > 0) " ($comFoto com foto)" else ""))
         encontrados.addView(TextView(contexto).apply {
             tag = "jogadores-encontrados"
             text = lista.joinToString("\n") { "${it.numero.ifEmpty { "?" }}  ${it.nome}" }
@@ -190,7 +209,7 @@ class EcraJogadores(
     }
 
     private fun aplicar(juntar: Boolean) {
-        val novos = escolhidos().map { Linha(it.numero, it.nome) }
+        val novos = escolhidos().map { Linha(it.numero, it.nome, it.foto) }
         if (!juntar) {
             rascunho.clear()
             rascunho.addAll(novos)
@@ -200,7 +219,12 @@ class EcraJogadores(
                 val igual = rascunho.firstOrNull {
                     if (p.numero.isNotEmpty()) it.numero == p.numero else it.nome.equals(p.nome, ignoreCase = true)
                 }
-                if (igual != null) igual.nome = p.nome else rascunho += p
+                if (igual != null) {
+                    igual.nome = p.nome
+                    if (p.foto.isNotEmpty()) igual.foto = p.foto
+                } else {
+                    rascunho += p
+                }
             }
         }
         rascunho.sortBy { it.numero.toIntOrNull() ?: 100 }
@@ -237,8 +261,37 @@ class EcraJogadores(
                 setSingleLine()
                 addTextChangedListener(depois { jogador.nome = it })
             }
+            val foto = ImageView(contexto).apply {
+                tag = "jogador-foto-$i"
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                val imagem = if (jogador.foto.isEmpty()) null else LeitorFoto.abrirFoto(jogador.foto)
+                if (imagem != null) {
+                    setImageBitmap(imagem)
+                } else {
+                    setImageDrawable(null)
+                    pintarRedondo(0xFF1E293B.toInt())
+                }
+                outlineProvider = object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(view: android.view.View, contorno: android.graphics.Outline) {
+                        contorno.setOval(0, 0, view.width, view.height)
+                    }
+                }
+                clipToOutline = true
+                contentDescription = "Foto do jogador (tocar para escolher, manter para tirar)"
+                isClickable = true
+                setOnClickListener {
+                    aDarFoto = jogador
+                    pedirFotoDoJogador()
+                }
+                setOnLongClickListener {
+                    jogador.foto = ""
+                    desenhar()
+                    true
+                }
+            }
             val linha = LinearLayout(contexto).apply {
                 gravity = Gravity.CENTER_VERTICAL
+                addView(foto, contexto.margens(contexto.dp(44), contexto.dp(44)))
                 addView(numero, LinearLayout.LayoutParams(contexto.dp(64), WRAP_CONTENT))
                 addView(nome, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                 addView(contexto.botao("✕", "jogador-remover-$i") {

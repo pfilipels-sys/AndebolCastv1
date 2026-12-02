@@ -23,6 +23,7 @@ import java.util.concurrent.TimeUnit
 @RunWith(AndroidJUnit4::class)
 class JogadoresTest {
     private val contexto = InstrumentationRegistry.getInstrumentation().targetContext
+    private val CORES_DAS_FOTOS = listOf(Color.RED, Color.GREEN, Color.BLUE, Color.MAGENTA, Color.rgb(255, 140, 0))
 
     private fun ler(desenho: (Canvas, Paint) -> Unit, largura: Int, altura: Int): ListaLida? {
         val imagem = Bitmap.createBitmap(largura, altura, Bitmap.Config.ARGB_8888)
@@ -76,6 +77,8 @@ class JogadoresTest {
         val lida = ler({ c, t ->
             c.drawText("Jogadores (5)", 40f, 80f, t)
             nomes.forEachIndexed { i, (nome, ano) ->
+                val corDaFoto = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CORES_DAS_FOTOS[i] }
+                c.drawCircle(80f, 220f + i * 150f + 15f, 55f, corDaFoto)
                 c.drawText(nome, 200f, 220f + i * 150f, t)
                 c.drawText(ano, 200f, 220f + i * 150f + 56f, t.apply { textSize = 36f })
                 t.textSize = 44f
@@ -87,5 +90,19 @@ class JogadoresTest {
         assertEquals(true, lida.jogadores.all { it.numero.isEmpty() })
         val certos = nomes.count { it.first in lidos }
         assertTrue("Só $certos de ${nomes.size} nomes certos: $lidos", certos >= 4)
+        // A fotografia ao lado de cada nome é recortada: o centro tem a cor que desenhámos
+        var fotosCertas = 0
+        nomes.forEachIndexed { i, (nome, _) ->
+            val jogador = lida.jogadores.firstOrNull { it.nome == nome } ?: return@forEachIndexed
+            val foto = LeitorFoto.abrirFoto(jogador.foto) ?: return@forEachIndexed
+            val pixel = foto.getPixel(foto.width / 2, foto.height / 2)
+            val esperada = CORES_DAS_FOTOS[i]
+            if (Math.abs(Color.red(pixel) - Color.red(esperada)) < 70 && Math.abs(Color.green(pixel) - Color.green(esperada)) < 70 &&
+                Math.abs(Color.blue(pixel) - Color.blue(esperada)) < 70
+            ) {
+                fotosCertas++
+            }
+        }
+        assertTrue("Só $fotosCertas fotografias certas", fotosCertas >= 4)
     }
 }

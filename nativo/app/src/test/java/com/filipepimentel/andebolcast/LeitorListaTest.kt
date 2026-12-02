@@ -102,6 +102,8 @@ class LeitorListaTest {
             listOf("Ana Catarina Rodrigues Santos", "Beatriz Oliveira Ferreira Rodrigues Goncalves", "Diana Silva Pimentel"),
             lista(r),
         )
+        // A fotografia fica à esquerda do nome, à altura do nome e do ano
+        r.jogadores.forEach { assertTrue("sem caixa: ${it.nome}", it.caixa != null && it.caixa!!.cx < 208) }
     }
 
     @Test

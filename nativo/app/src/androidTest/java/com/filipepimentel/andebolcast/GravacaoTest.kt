@@ -133,6 +133,14 @@ class GravacaoTest {
         SystemClock.sleep(3_000)
     }
 
+    /** Escolhe o tipo na pergunta que aparece ao tocar no botão de destaque. */
+    private fun escolherTipo(tipo: String) {
+        esperar("a pergunta do tipo de destaque") {
+            runCatching { onView(withText(tipo)).inRoot(isDialog()).check(matches(isDisplayed())) }.isSuccess
+        }
+        onView(withText(tipo)).inRoot(isDialog()).perform(click())
+    }
+
     private fun noDialogo(marca: String) = onView(withTagValue(equalTo<Any>(marca))).inRoot(isDialog())
 
     private fun botaoDoDialogo(id: Int) = onView(withId(id)).inRoot(isDialog()).perform(click())
@@ -553,6 +561,8 @@ class GravacaoTest {
         gravar(2)
         val primeiro = agora()
         tocar("destaque")
+        captura("destaque-tipos", espera = 300)
+        escolherTipo("Contra ataque")
         assertTrue(texto("destaque"), texto("destaque").contains("A gravar"))
         tocar("destaque") // um de cada vez
         captura("destaque-a-decorrer")
@@ -560,13 +570,15 @@ class GravacaoTest {
         SystemClock.sleep(5_000)
         val segundo = agora()
         tocar("destaque")
+        escolherTipo("7 metros")
         SystemClock.sleep(4_000)
         val fim = agora()
         tocar("gravar")
         esperar("criar os destaques", 120_000) { texto("aviso").contains("2 destaque(s) guardado(s)") }
         captura("destaques-criados")
-        val clips = videos().keys.filter { it.startsWith("destaque-PORTO-vs-AGUAS-P1-") }
+        val clips = videos().keys.filter { it.startsWith("PORTO vs AGUAS 0-0 ") }
         assertEquals("Vídeos: ${videos()}", 2, clips.size)
+        assertEquals(setOf("PORTO vs AGUAS 0-0 Contra ataque.mp4", "PORTO vs AGUAS 0-0 7 metros.mp4"), clips.toSet())
         val duracoes = clips.map { duracao(it) }.sorted()
         val completo = duracao("PORTO 0 - AGUAS 0 1ª parte.mp4")
         // O primeiro começa no início do vídeo e acaba 10 s depois da marca

@@ -142,6 +142,9 @@ class MainActivity : ComponentActivity(), Acoes {
     private val escolherFoto =
         registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let(::lerFoto) }
 
+    private val escolherFotoDoJogador =
+        registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> ecraEquipas?.fotoDoJogador(uri) }
+
     private fun lerFoto(foto: Uri) {
         ecraEquipas?.aLerFoto()
         LeitorFoto.ler(this, foto) { ecraEquipas?.fotoLida(it) }
@@ -692,7 +695,30 @@ class MainActivity : ComponentActivity(), Acoes {
     private fun destaqueADecorrer() = gravador.aGravar &&
         marcas.lastOrNull()?.let { gravador.decorridoMs < it.instanteMs + Marca.DEPOIS } == true
 
+    /** Toque no botão: pergunta o tipo de destaque. O instante e o resultado são os do toque. */
     override fun destaque() {
+        if (!definicoes.destaques || destaqueADecorrer()) return
+        if (!gravador.aGravar) {
+            mostrarAviso("O destaque é cortado do vídeo do jogo: comece primeiro a gravar.")
+            return
+        }
+        val instante = gravador.decorridoMs
+        val nomes = Jogo.TIPOS_DESTAQUE.map { jogo.nomeDestaque(it) }
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("⭐ Que tipo de destaque?")
+            .setItems(Jogo.TIPOS_DESTAQUE.toTypedArray()) { _, i ->
+                if (gravador.aGravar && !destaqueADecorrer()) {
+                    marcas.add(Marca(instante, nomes[i]))
+                    atualizar()
+                }
+            }
+            .setNegativeButton("Cancelar", null)
+            .setOnDismissListener { ecraInteiro() }
+            .show()
+    }
+
+    /** Pedido do comando remoto: não há ecrã para escolher, por isso o tipo fica "Destaque". */
+    private fun destaqueSemTipo() {
         if (!definicoes.destaques || destaqueADecorrer()) return
         if (!gravador.aGravar) {
             mostrarAviso("O destaque é cortado do vídeo do jogo: comece primeiro a gravar.")
@@ -770,6 +796,7 @@ class MainActivity : ComponentActivity(), Acoes {
                     }
                 }
             },
+            pedirFotoDoJogador = { comFicheiros { escolherFotoDoJogador.launch("image/*") } },
             aoFechar = {
                 ecraEquipas = null
                 ecraInteiro()
@@ -800,7 +827,7 @@ class MainActivity : ComponentActivity(), Acoes {
             Pedido.Tempo -> tempo()
             Pedido.Parte -> parte()
             Pedido.Gravacao -> gravar()
-            Pedido.Destaque -> destaque()
+            Pedido.Destaque -> destaqueSemTipo()
         }
     }
 
