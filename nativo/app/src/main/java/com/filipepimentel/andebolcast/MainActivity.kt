@@ -136,7 +136,6 @@ class MainActivity : ComponentActivity(), Acoes {
     private var apresentacao: Apresentacao? = null
 
     private fun montarApresentacao(): Apresentacao? {
-        if (!Licenca.pro) return null
         val guardadas = runCatching { Equipas.ler(File(filesDir, "equipas.json").readText()) }.getOrDefault(emptyList())
         fun de(equipa: Equipa) = guardadas.firstOrNull { it.sigla == equipa.nome }?.jogadores.orEmpty()
         val casa = de(jogo.casa)
@@ -208,7 +207,6 @@ class MainActivity : ComponentActivity(), Acoes {
         }
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
-        Licenca.iniciar(applicationContext)
         memoria = Memoria(this)
         definicoes = memoria.carregar(jogo)
         equipas = ListaEquipas(this)
@@ -414,7 +412,7 @@ class MainActivity : ComponentActivity(), Acoes {
             .setTargetRotation(rotacao)
         val novaEntrega = Entrega()
         Camera2Interop.Extender(construtorDaPrevisao).setSessionCaptureCallback(novaEntrega)
-        val alta = definicoes.qualidade == "1080" && Licenca.pro
+        val alta = definicoes.qualidade == "1080"
         val pretendida = if (alta) Quality.FHD else Quality.HD
         val gravacao = Recorder.Builder()
             .setQualitySelector(
@@ -536,10 +534,6 @@ class MainActivity : ComponentActivity(), Acoes {
 
     /** Toque no valor do zoom: alterna entre o mais aberto e o 1×. */
     override fun zoom() {
-        if (!Licenca.pro) {
-            Licenca.pedir(this, "O zoom", aoFechar = ::ecraInteiro)
-            return
-        }
         val atual = plano ?: return
         val aberto = max(ZOOM_INICIAL, atual.min)
         ultimaTroca = 0
@@ -569,8 +563,7 @@ class MainActivity : ComponentActivity(), Acoes {
             if (distanciaInicial <= 0f) {
                 distanciaInicial = max(distancia, dp(24).toFloat())
                 zoomInicial = zoom
-                if (!Licenca.pro) mostrarAviso("🔒 O zoom é uma função Pro (⚙ → Versão Pro)")
-            } else if (Licenca.pro) {
+            } else {
                 definirZoom(zoomInicial * distancia / distanciaInicial)
             }
         } else if (acao == MotionEvent.ACTION_POINTER_DOWN || acao == MotionEvent.ACTION_POINTER_UP) {
@@ -721,10 +714,6 @@ class MainActivity : ComponentActivity(), Acoes {
     /** Toque no botão: pergunta o tipo de destaque. O instante e o resultado são os do toque. */
     override fun destaque() {
         if (!definicoes.destaques || destaqueADecorrer()) return
-        if (!Licenca.pro) {
-            Licenca.pedir(this, "Os destaques", aoFechar = ::ecraInteiro)
-            return
-        }
         if (!gravador.aGravar) {
             mostrarAviso("O destaque é cortado do vídeo do jogo: comece primeiro a gravar.")
             return
@@ -746,7 +735,7 @@ class MainActivity : ComponentActivity(), Acoes {
 
     /** Pedido do comando remoto: o tipo já vem escolhido no comando (sem tipo fica "Destaque"). */
     private fun destaqueRemoto(tipo: String?) {
-        if (!definicoes.destaques || destaqueADecorrer() || !Licenca.pro) return
+        if (!definicoes.destaques || destaqueADecorrer()) return
         if (!gravador.aGravar) {
             mostrarAviso("O destaque é cortado do vídeo do jogo: comece primeiro a gravar.")
             return
@@ -834,10 +823,6 @@ class MainActivity : ComponentActivity(), Acoes {
     // ---------- Comando por outro telemóvel ----------
 
     override fun comando() {
-        if (!Licenca.pro) {
-            Licenca.pedir(this, "O comando remoto", aoFechar = ::ecraInteiro)
-            return
-        }
         comando.receber()
         ecraComando = EcraComando(this, comando, ::comandarOutro) {
             ecraComando = null

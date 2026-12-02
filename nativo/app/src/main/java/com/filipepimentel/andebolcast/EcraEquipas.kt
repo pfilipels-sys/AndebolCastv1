@@ -247,9 +247,7 @@ class EcraEquipas(
             val botoes = contexto.linha(
                 escolher("Casa", "casa", jogo.casa),
                 escolher("Fora", "fora", jogo.fora),
-                contexto.botao(if (e.jogadores.isEmpty()) "👕" else "👕 ${e.jogadores.size}", "jogadores-${e.sigla}") {
-                    if (Licenca.pro) abrirJogadores(e) else Licenca.pedir(atividade, "Os jogadores e a apresentação")
-                },
+                contexto.botao(if (e.jogadores.isEmpty()) "👕" else "👕 ${e.jogadores.size}", "jogadores-${e.sigla}") { abrirJogadores(e) },
                 contexto.botao("✎", "editar-${e.sigla}") { editar(e) },
                 contexto.botao("🗑", "apagar-${e.sigla}") { apagar(e) },
             )
