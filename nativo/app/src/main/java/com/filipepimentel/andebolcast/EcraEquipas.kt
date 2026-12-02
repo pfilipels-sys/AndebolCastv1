@@ -47,7 +47,6 @@ class EcraEquipas(
     private val pedirImportacao: () -> Unit,
     private val pedirFoto: (Boolean) -> Unit,
     private val pedirFotoDoJogador: () -> Unit,
-    private val pedirEquipaPorImagem: (Boolean) -> Unit = {},
     private val aoFechar: () -> Unit,
 ) {
     private val contexto = atividade.temaDeJanela()
@@ -73,10 +72,7 @@ class EcraEquipas(
         }
         val formulario = coluna().apply {
             addView(tituloFormulario)
-            addView(contexto.linha(
-                contexto.botao("📷 Equipa por foto", "equipa-foto") { pedirEquipaPorImagem(true) },
-                contexto.botao("🖼 Equipa por imagem", "equipa-imagem") { pedirEquipaPorImagem(false) },
-            ))
+            addView(contexto.botao("🔎 Procurar equipa na web", "equipa-web") { EcraPesquisaEquipa(atividade, ::equipaEncontrada).mostrar() }, contexto.margens(MATCH_PARENT))
             addView(sigla)
             addView(nome)
             addView(contexto.titulo("Cor"))
@@ -152,29 +148,14 @@ class EcraEquipas(
         }
     }
 
-    fun aLerEquipa() {
-        estadoFormulario.setTextColor(0xFFFCD34D.toInt())
-        estadoFormulario.text = "A ler o nome e o logótipo…"
-    }
-
-    /** Resultado da leitura de uma imagem de equipa: preenche o nome e o logótipo e deixa a sigla em branco. */
-    fun equipaLida(lida: LeitorFoto.EquipaImagem?) {
-        estadoFormulario.setTextColor(0xFFFCA5A5.toInt())
-        if (lida == null) {
-            estadoFormulario.text = "Não foi possível ler essa imagem. Experimente um PNG ou JPG."
-            return
-        }
+    /** Equipa escolhida na pesquisa: preenche o nome e o logótipo e deixa a sigla em branco. */
+    private fun equipaEncontrada(nomeEncontrado: String, logoEncontrado: String) {
         limparFormulario()
-        nome.setText(lida.nome)
-        mostrarLogo(lida.logo)
+        nome.setText(nomeEncontrado.take(Equipas.MAXIMO_NOME_COMPLETO))
+        mostrarLogo(logoEncontrado)
         sigla.requestFocus()
         estadoFormulario.setTextColor(0xFF6EE7B7.toInt())
-        estadoFormulario.text = when {
-            lida.nome.isEmpty() && lida.logo.isEmpty() -> "Não encontrei nome nem logótipo. Preencha à mão."
-            lida.nome.isEmpty() -> "Logótipo lido, mas não encontrei o nome. Preencha a sigla e o nome."
-            else -> "Nome e logótipo lidos. Escreva a sigla (a que aparece no marcador) e carregue em Adicionar."
-        }
-        if (lida.nome.isEmpty() && lida.logo.isEmpty()) estadoFormulario.setTextColor(0xFFFCA5A5.toInt())
+        estadoFormulario.text = "Nome e logótipo preenchidos. Escreva a sigla (a que aparece no marcador) e carregue em Adicionar."
     }
 
     fun importar(texto: String?) {
