@@ -91,7 +91,8 @@ class EcraOpcoes(
         )
         val qualidade = grupo(
             "Qualidade do vídeo", "qualidade",
-            listOf("720" to "720p (HD)", "1080" to "1080p (Full HD)"), definicoes.qualidade,
+            listOf("720" to "720p (HD)", "1080" to (if (Licenca.pro) "1080p (Full HD)" else "1080p (Full HD) 🔒 Pro")),
+            if (Licenca.pro) definicoes.qualidade else "720",
         )
 
         fun escolha(texto: String, marca: String, ligada: Boolean) = CheckBox(contexto).apply {
@@ -103,6 +104,17 @@ class EcraOpcoes(
         conteudo.addView(contexto.titulo("Outras opções"))
         val emblema = escolha("Mostrar logótipo AndebolCast no marcador do vídeo", "emblema", jogo.mostrarEmblema)
         val destaques = escolha("Botão Destaque (10 s antes e 10 s depois)", "destaques-ligados", definicoes.destaques)
+        conteudo.addView(android.widget.Button(contexto).apply {
+            tag = "pro"
+            text = if (Licenca.pro) "✅ Versão Pro ativa" else "🔒 Versão Pro: introduzir código"
+            isEnabled = !Licenca.pro
+            setOnClickListener {
+                Licenca.pedir(atividade, "Destaques, jogadores e apresentação, comando remoto, 1080p e zoom") {
+                    text = "✅ Versão Pro ativa"
+                    isEnabled = false
+                }
+            }
+        })
         val avisarVersoes = escolha("Avisar quando houver uma versão nova para descarregar", "avisar-versoes", definicoes.avisarVersoes)
 
         zoom?.let { texto ->
@@ -157,7 +169,7 @@ class EcraOpcoes(
                 definicoes.avisarVersoes = avisarVersoes.isChecked
                 var mudouCamara = false
                 if (!aGravar) {
-                    val novaQualidade = qualidade()
+                    val novaQualidade = qualidade().let { if (it == "1080" && !Licenca.pro) "720" else it }
                     val novaProporcao = Proporcao.valueOf(proporcao())
                     mudouCamara = novaQualidade != definicoes.qualidade || novaProporcao != definicoes.proporcao
                     definicoes.qualidade = novaQualidade

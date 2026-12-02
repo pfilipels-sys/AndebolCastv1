@@ -69,6 +69,8 @@ class GravacaoTest {
         // O telemóvel simulado está ao alto: os testes começam ao baixo
         preferencias.edit().clear().putString("proporcao", "HORIZONTAL").commit()
         File(contexto.filesDir, "equipas.json").delete()
+        // Os testes usam a versão Pro; a versão gratuita tem o seu próprio teste
+        contexto.getSharedPreferences("licenca", Context.MODE_PRIVATE).edit().putBoolean("pro", true).commit()
     }
 
     /** Um teste que falhe não pode deixar a aplicação aberta a estragar o seguinte. */
@@ -477,6 +479,25 @@ class GravacaoTest {
         gravar(2)
         pararEEsperar()
         assertTrue(videos().containsKey("ABC BRAGA 24 - GARRETT 20 2ª parte.mp4"))
+        cenario.close()
+    }
+
+    @Test
+    fun versaoGratuitaBloqueiaEAtivaComCodigo() {
+        contexto.getSharedPreferences("licenca", Context.MODE_PRIVATE).edit().putBoolean("pro", false).commit()
+        abrir()
+        tocar("destaque")
+        noDialogo("pro-codigo").check(matches(isDisplayed()))
+        captura("pro-pedido", espera = 300)
+        // Um código errado não ativa
+        noDialogo("pro-codigo").perform(replaceText("ABCD-0000"))
+        onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click())
+        noDialogo("pro-codigo").check(matches(isDisplayed()))
+        assertTrue(!Licenca.pro)
+        // Um código certo ativa
+        noDialogo("pro-codigo").perform(replaceText(Licenca.gerar("TEST")))
+        onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click())
+        esperar("ativar a versão Pro") { Licenca.pro }
         cenario.close()
     }
 
