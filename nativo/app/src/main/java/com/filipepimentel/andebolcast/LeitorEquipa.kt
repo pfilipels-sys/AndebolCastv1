@@ -71,7 +71,8 @@ object LeitorEquipa {
         val partes = mutableListOf(principal)
         var ultima = principal
         while (true) {
-            val seguinte = candidatos.firstOrNull { s ->
+            val seguinte = segmentos.firstOrNull { s ->
+                s.cy < 0.55 * altura && letras(s.texto) >= 3 &&
                 s !== ultima && s !in partes && s.y0 > ultima.y0 && s.cy - ultima.cy < 1.9 * ultima.h &&
                     abs(s.h - principal.h) < 0.3 * principal.h &&
                     (abs(s.x0 - principal.x0) < 1.5 * principal.h ||
