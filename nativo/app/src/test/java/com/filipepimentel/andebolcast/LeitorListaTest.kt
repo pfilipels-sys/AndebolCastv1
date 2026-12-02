@@ -107,6 +107,19 @@ class LeitorListaTest {
     }
 
     @Test
+    fun appDaFederacaoAnoMalLidoEUltimaComAnoCortado() {
+        val linhas = listOf(
+            Triple(208, 160, "Clube Andebol"), Triple(47, 910, "Jogadores (3)"),
+            Triple(208, 1010, "Ana Santos Silva"), Triple(208, 1072, "2O09"),
+            Triple(208, 1202, "Rita Costa Lopes"), Triple(208, 1264, "2010"),
+            Triple(208, 1394, "Marta Reis Pinto"),
+        )
+        val r = LeitorLista.ler(palavras(linhas, h = 44))
+        assertEquals(listOf("Ana Santos Silva", "Rita Costa Lopes", "Marta Reis Pinto"), lista(r))
+        assertTrue(r.jogadores.all { it.caixa != null })
+    }
+
+    @Test
     fun imagemSemJogadores() {
         assertTrue(LeitorLista.ler(palavras(listOf(Triple(60, 40, "Pavilhão Municipal"), Triple(60, 100, "Entrada livre")))).jogadores.isEmpty())
         assertTrue(LeitorLista.ler(emptyList()).jogadores.isEmpty())

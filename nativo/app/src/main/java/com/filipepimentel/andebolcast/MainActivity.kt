@@ -732,14 +732,14 @@ class MainActivity : ComponentActivity(), Acoes {
             .show()
     }
 
-    /** Pedido do comando remoto: não há ecrã para escolher, por isso o tipo fica "Destaque". */
-    private fun destaqueSemTipo() {
+    /** Pedido do comando remoto: o tipo já vem escolhido no comando (sem tipo fica "Destaque"). */
+    private fun destaqueRemoto(tipo: String?) {
         if (!definicoes.destaques || destaqueADecorrer()) return
         if (!gravador.aGravar) {
             mostrarAviso("O destaque é cortado do vídeo do jogo: comece primeiro a gravar.")
             return
         }
-        marcas.add(Marca(gravador.decorridoMs, jogo.nomeDestaque()))
+        marcas.add(Marca(gravador.decorridoMs, jogo.nomeDestaque(tipo)))
         atualizar()
     }
 
@@ -842,7 +842,7 @@ class MainActivity : ComponentActivity(), Acoes {
             Pedido.Tempo -> tempo()
             Pedido.Parte -> parte()
             Pedido.Gravacao -> gravar()
-            Pedido.Destaque -> destaqueSemTipo()
+            is Pedido.Destaque -> destaqueRemoto(pedido.tipo)
         }
     }
 

@@ -10,7 +10,7 @@ sealed class Pedido {
     object Tempo : Pedido()
     object Parte : Pedido()
     object Gravacao : Pedido()
-    object Destaque : Pedido()
+    data class Destaque(val tipo: String? = null) : Pedido()
 }
 
 /** As mesmas mensagens que a aplicação web usa, para os comandos serem compatíveis. */
@@ -37,7 +37,7 @@ object Protocolo {
             "toggleClock" -> Pedido.Tempo
             "cyclePeriod" -> Pedido.Parte
             "toggleRecording" -> Pedido.Gravacao
-            "highlight" -> Pedido.Destaque
+            "highlight" -> Pedido.Destaque(dados.optString("type").takeIf { it in Jogo.TIPOS_DESTAQUE })
             else -> null
         }
     }.getOrNull()

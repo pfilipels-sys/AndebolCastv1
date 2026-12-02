@@ -129,7 +129,9 @@ object LeitorLista {
     private val NOME = Regex("^\\p{L}[\\p{L}'’.\\-]*,?$")
 
     private fun classificar(w: Palavra) {
-        if (ANO.matches(w.texto)) {
+        // O leitor troca por vezes 0 por O e 1 por l/I nos anos (2O10, 2OO9)
+        val digitos = w.texto.replace('O', '0').replace('o', '0').replace('l', '1').replace('I', '1').replace('|', '1')
+        if (ANO.matches(digitos) && w.texto.count { it.isDigit() } >= 2) {
             w.tipo = Tipo.ANO
             return
         }
@@ -245,6 +247,7 @@ object LeitorLista {
         val referencia = mediana(anos.map { it.palavras[0].x0 })
         val ordenadas = linhas.sortedBy { it.cy }
         val jogadores = mutableListOf<JogadorLido>()
+        val desvios = mutableListOf<Double>()
         ordenadas.forEachIndexed { i, linha ->
             if (linha !in anos) return@forEachIndexed
             val partes = ArrayDeque<String>()
@@ -265,10 +268,29 @@ object LeitorLista {
             if (partes.isNotEmpty()) {
                 // A fotografia redonda fica à esquerda do nome, a meio da altura do nome e do ano
                 val h = primeira!!.h
+                desvios += (linha.cy - primeira.cy)
                 // Só se a imagem estiver direita: com a folha inclinada o recorte falharia
                 val caixa = if (abs(inclinacao) < 0.05) Caixa(referencia - 2.9 * h, (primeira.cy + linha.cy) / 2, 3.2 * h) else null
                 jogadores += JogadorLido("", formatarNome(partes.joinToString(" ").split(" ")), 0, caixa)
             }
+        }
+        // Última jogadora da imagem com o ano cortado: nomes alinhados por baixo do último ano
+        val ultimo = ordenadas.indexOf(anos.maxByOrNull { it.cy })
+        val cauda = mutableListOf<Linha>()
+        var acima = ordenadas[ultimo]
+        for (j in ultimo + 1 until ordenadas.size) {
+            val l = ordenadas[j]
+            val nomes = l.palavras.filter { it.tipo == Tipo.NOME }
+            if (temAno(l) || nomes.isEmpty() || l.cy - acima.cy > 3.6 * l.h || abs(nomes[0].x0 - referencia) > 1.5 * l.h) break
+            cauda += l
+            acima = l
+        }
+        val nomesCauda = cauda.flatMap { l -> l.palavras.filter { it.tipo == Tipo.NOME }.map { it.texto } }
+        if (nomesCauda.size >= 2) {
+            val h = cauda.first().h
+            val desvio = if (desvios.isEmpty()) 1.5 * h else mediana(desvios)
+            val caixa = if (abs(inclinacao) < 0.05) Caixa(referencia - 2.9 * h, cauda.first().cy + desvio / 2, 3.2 * h) else null
+            jogadores += JogadorLido("", formatarNome(nomesCauda), 0, caixa)
         }
         return jogadores
     }

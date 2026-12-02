@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Build
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -175,27 +176,36 @@ class Marcador(private val emblema: Bitmap? = null) {
         val largura = min(px(236), cw * 0.46f)
         val cabecalho = px(30)
         val minimo = px(22)
-        fun coluna(esquerda: Float, nome: String, cor: Int, lista: List<Jogador>) {
-            val cabem = ((fundo - topo - cabecalho - px(8)) / minimo).toInt().coerceAtLeast(1)
-            val jogadores = lista.take(min(cabem, 18))
-            if (jogadores.isEmpty()) return
-            val linha = max(px(14), min(px(54), (fundo - topo - cabecalho - px(8)) / jogadores.size))
-            val altura = cabecalho + jogadores.size * linha + px(8)
+        fun coluna(direita: Boolean, nome: String, cor: Int, lista: List<Jogador>) {
+            if (lista.isEmpty()) return
+            val disponivel = fundo - topo - cabecalho - px(8)
+            // Todos os jogadores aparecem: se não couberem numa coluna, o painel passa a duas ou três
+            var subcolunas = 1
+            while (subcolunas < 3 && disponivel / ceil(lista.size / subcolunas.toFloat()) < minimo) subcolunas++
+            val porColuna = ceil(lista.size / subcolunas.toFloat()).toInt()
+            val painel = min(largura * subcolunas, cw * 0.48f)
+            val sub = painel / subcolunas
+            val esquerda = if (direita) cw - margem - painel else margem
+            val linha = max(px(8), min(px(54), disponivel / porColuna))
+            val altura = cabecalho + porColuna * linha + px(8)
+            val larguraNumero = min(px(30), sub * 0.16f)
             caixa.color = Color.argb(205, 15, 23, 42)
             caixa.setShadowLayer(10 * s, 0f, 3 * s, Color.argb(110, 0, 0, 0))
-            arredondado(canvas, esquerda, topo, largura, altura, px(14))
+            arredondado(canvas, esquerda, topo, painel, altura, px(14))
             caixa.clearShadowLayer()
             // Cabeçalho com o nome e a cor da equipa
             caixa.color = cor
-            retangulo.set(esquerda, topo, esquerda + largura, topo + cabecalho)
+            retangulo.set(esquerda, topo, esquerda + painel, topo + cabecalho)
             contorno.rewind()
             contorno.addRoundRect(retangulo, floatArrayOf(px(14), px(14), px(14), px(14), 0f, 0f, 0f, 0f), Path.Direction.CW)
             canvas.drawPath(contorno, caixa)
-            esquerdaDe(canvas, nome, esquerda + px(12), topo + cabecalho / 2, px(15), negrito, corDoTexto(cor), largura - px(24))
-            jogadores.forEachIndexed { i, j ->
-                val meio = topo + cabecalho + px(4) + i * linha + linha / 2
+            esquerdaDe(canvas, nome, esquerda + px(12), topo + cabecalho / 2, px(15), negrito, corDoTexto(cor), painel - px(24))
+            lista.forEachIndexed { i, j ->
+                val c = i / porColuna
+                val e0 = esquerda + c * sub
+                val meio = topo + cabecalho + px(4) + (i % porColuna) * linha + linha / 2
                 val d = linha * 0.84f
-                val cx = esquerda + px(10) + d / 2
+                val cx = e0 + px(10) + d / 2
                 val foto = Logotipos.foto(j.foto)
                 if (foto != null) {
                     canvas.save()
@@ -210,14 +220,13 @@ class Marcador(private val emblema: Bitmap? = null) {
                     canvas.drawCircle(cx, meio, d / 2, caixa)
                 }
                 val tamanho = min(px(17), linha * 0.46f)
-                val x0 = esquerda + px(10) + d + px(8)
-                val larguraNumero = px(30)
+                val x0 = e0 + px(10) + d + px(8)
                 esquerdaDe(canvas, j.numero, x0, meio, tamanho, forte, Color.rgb(250, 204, 21), larguraNumero)
-                esquerdaDe(canvas, j.nome, x0 + larguraNumero, meio, tamanho, negrito, Color.WHITE, largura - (x0 + larguraNumero - esquerda) - px(8))
+                esquerdaDe(canvas, j.nome, x0 + larguraNumero, meio, tamanho, negrito, Color.WHITE, sub - (x0 + larguraNumero - e0) - px(8))
             }
         }
-        coluna(margem, q.nomeCasa, q.corCasa, a.casa)
-        coluna(cw - margem - largura, q.nomeFora, q.corFora, a.fora)
+        coluna(false, q.nomeCasa, q.corCasa, a.casa)
+        coluna(true, q.nomeFora, q.corFora, a.fora)
     }
 
     /** Texto alinhado à esquerda, apertado se não couber em [largura]. */

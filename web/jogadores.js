@@ -73,7 +73,9 @@
   }
 
   function classify(word) {
-    if (/^(19|20)\d{2}$/.test(word.text)) return Object.assign(word, { kind: 'year' });
+    // O leitor troca por vezes 0 por O e 1 por l/I nos anos (2O10, 2OO9)
+    const digits = word.text.replace(/[Oo]/g, '0').replace(/[lI|]/g, '1');
+    if (/^(19|20)\d{2}$/.test(digits) && /\d.*\d/.test(word.text)) return Object.assign(word, { kind: 'year' });
     const number = shirtNumber(word.text);
     if (number !== null) return Object.assign(word, { kind: 'number', number });
     const lower = word.text.toLowerCase().replace(/[,;:]+$/, '');
@@ -180,6 +182,18 @@
       }
       if (parts.length) players.push({ number: '', name: formatName(parts.join(' ').split(' ')), column: 0 });
     });
+    // Última jogadora da imagem com o ano cortado: nomes alinhados por baixo do último ano
+    const last = sorted.indexOf(years[years.length - 1]);
+    const tail = [];
+    let above = sorted[last];
+    for (let j = last + 1; j < sorted.length; j++) {
+      const r = sorted[j];
+      const names = r.words.filter(w => w.kind === 'name');
+      if (isYear(r) || !names.length || r.cy - above.cy > 3.6 * r.h || Math.abs(names[0].x0 - ref) > 1.5 * r.h) break;
+      tail.push(names.map(w => w.text).join(' '));
+      above = r;
+    }
+    if (tail.length && tail.join(' ').split(' ').length >= 2) players.push({ number: '', name: formatName(tail.join(' ').split(' ')), column: 0 });
     return players;
   }
 

@@ -71,7 +71,15 @@
     </div>
   </div>
 
-  <button class="amarelo" id="destaque" data-acao="highlight" disabled>⭐ Destaque</button>
+  <button class="amarelo" id="destaque" disabled>⭐ Destaque</button>
+  <div id="tipos" style="display:none;gap:6px;flex-wrap:wrap;margin:6px 0">
+    <button class="amarelo" data-tipo="Contra ataque">Contra ataque</button>
+    <button class="amarelo" data-tipo="Falha técnica">Falha técnica</button>
+    <button class="amarelo" data-tipo="Jogada bonita">Jogada bonita</button>
+    <button class="amarelo" data-tipo="7 metros">7 metros</button>
+    <button class="amarelo" data-tipo="Falta perigosa">Falta perigosa</button>
+    <button id="tipoCancelar">Cancelar</button>
+  </div>
 
   <div class="rodape">
     <button id="relogio" data-acao="toggleClock" style="background:#16a34a">▶ Iniciar Tempo</button>
@@ -130,6 +138,14 @@
       if (b.dataset.equipa) dados.team = b.dataset.equipa;
       if (b.dataset.diferenca) dados.delta = Number(b.dataset.diferenca);
       conn.send({ action: b.dataset.acao, payload: dados });
+    });
+  });
+  el('destaque').addEventListener('click', function () { el('tipos').style.display = 'flex'; });
+  el('tipoCancelar').addEventListener('click', function () { el('tipos').style.display = 'none'; });
+  document.querySelectorAll('button[data-tipo]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      el('tipos').style.display = 'none';
+      if (conn && conn.open) conn.send({ action: 'highlight', payload: { type: b.dataset.tipo } });
     });
   });
   el('sair').addEventListener('click', function () {

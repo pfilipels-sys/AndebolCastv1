@@ -20,7 +20,9 @@ class ProtocoloTest {
         assertEquals(Pedido.Tempo, Protocolo.ler("""{"action":"toggleClock","payload":{}}"""))
         assertEquals(Pedido.Parte, Protocolo.ler("""{"action":"cyclePeriod"}"""))
         assertEquals(Pedido.Gravacao, Protocolo.ler("""{"action":"toggleRecording"}"""))
-        assertEquals(Pedido.Destaque, Protocolo.ler("""{"action":"highlight"}"""))
+        assertEquals(Pedido.Destaque(null), Protocolo.ler("""{"action":"highlight"}"""))
+        assertEquals(Pedido.Destaque("7 metros"), Protocolo.ler("""{"action":"highlight","payload":{"type":"7 metros"}}"""))
+        assertEquals(Pedido.Destaque(null), Protocolo.ler("""{"action":"highlight","payload":{"type":"outro"}}"""))
     }
 
     @Test

@@ -104,3 +104,11 @@ test('aplicação da federação: nome e ano, com nomes em duas linhas e ecrãs 
   assert.deepStrictEqual(list(parse(words(lines))),
     ['Ana Catarina Rodrigues Santos', 'Beatriz Oliveira Ferreira Rodrigues Goncalves', 'Diana Silva Pimentel']);
 });
+
+test('aplicação da federação: ano mal lido (2O10) e última jogadora com o ano cortado', () => {
+  const lines = [[208, 160, 'Clube Andebol', 50], [47, 910, 'Jogadores (3)', 40],
+    [208, 1010, 'Ana Santos Silva', 44], [208, 1072, '2O09', 40],
+    [208, 1202, 'Rita Costa Lopes', 44], [208, 1264, '2010', 40],
+    [208, 1394, 'Marta Reis Pinto', 44]];
+  assert.deepStrictEqual(list(parse(words(lines))), ['Ana Santos Silva', 'Rita Costa Lopes', 'Marta Reis Pinto']);
+});
