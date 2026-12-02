@@ -103,6 +103,7 @@ class EcraOpcoes(
         conteudo.addView(contexto.titulo("Outras opções"))
         val emblema = escolha("Mostrar logótipo AndebolCast no marcador do vídeo", "emblema", jogo.mostrarEmblema)
         val destaques = escolha("Botão Destaque (10 s antes e 10 s depois)", "destaques-ligados", definicoes.destaques)
+        val avisarVersoes = escolha("Avisar quando houver uma versão nova para descarregar", "avisar-versoes", definicoes.avisarVersoes)
 
         zoom?.let { texto ->
             conteudo.addView(TextView(contexto).apply {
@@ -153,6 +154,7 @@ class EcraOpcoes(
                 jogo.posicao = Posicao.entries[posicao.selectedItemPosition]
                 jogo.mostrarEmblema = emblema.isChecked
                 definicoes.destaques = destaques.isChecked
+                definicoes.avisarVersoes = avisarVersoes.isChecked
                 var mudouCamara = false
                 if (!aGravar) {
                     val novaQualidade = qualidade()

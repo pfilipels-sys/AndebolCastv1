@@ -220,6 +220,7 @@ class MainActivity : ComponentActivity(), Acoes {
         raiz.addView(palco, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         comando = ComandoRemoto(this, raiz, ::receber, ::comandoMudou, ::sairDoComando)
         setContentView(raiz)
+        if (definicoes.avisarVersoes) Atualizacoes.avisar(this) { Thread(it).start() }
         aplicarProporcao()
         construirEcra(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
         if (savedInstanceState == null) {

@@ -189,12 +189,12 @@ class Marcador(private val emblema: Bitmap? = null) {
             val linha = max(px(8), min(px(54), disponivel / porColuna))
             val altura = cabecalho + porColuna * linha + px(8)
             val larguraNumero = min(px(30), sub * 0.16f)
-            caixa.color = Color.argb(205, 15, 23, 42)
+            caixa.color = Color.argb(150, 107, 114, 128)
             caixa.setShadowLayer(10 * s, 0f, 3 * s, Color.argb(110, 0, 0, 0))
             arredondado(canvas, esquerda, topo, painel, altura, px(14))
             caixa.clearShadowLayer()
             // Cabeçalho com o nome e a cor da equipa
-            caixa.color = cor
+            caixa.color = (cor and 0x00FFFFFF) or (0xE0 shl 24)
             retangulo.set(esquerda, topo, esquerda + painel, topo + cabecalho)
             contorno.rewind()
             contorno.addRoundRect(retangulo, floatArrayOf(px(14), px(14), px(14), px(14), 0f, 0f, 0f, 0f), Path.Direction.CW)

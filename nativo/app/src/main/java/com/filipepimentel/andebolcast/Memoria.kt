@@ -12,6 +12,7 @@ data class Definicoes(
     var qualidade: String = "720",
     var proporcao: Proporcao = Proporcao.AUTOMATICA,
     var destaques: Boolean = true,
+    var avisarVersoes: Boolean = true,
 )
 
 /** Guarda o jogo e as opções no telemóvel. */
@@ -34,6 +35,7 @@ class Memoria(contexto: Context) {
         e.putString("qualidade", definicoes.qualidade)
         e.putString("proporcao", definicoes.proporcao.name)
         e.putBoolean("destaques", definicoes.destaques)
+        e.putBoolean("avisar-versoes", definicoes.avisarVersoes)
         e.apply()
     }
 
@@ -57,6 +59,7 @@ class Memoria(contexto: Context) {
             proporcao = Proporcao.entries.firstOrNull { it.name == dados.getString("proporcao", null) }
                 ?: Proporcao.AUTOMATICA,
             destaques = dados.getBoolean("destaques", true),
+            avisarVersoes = dados.getBoolean("avisar-versoes", true),
         )
     }
 }
