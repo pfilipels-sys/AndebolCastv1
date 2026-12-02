@@ -45,6 +45,7 @@ class EcraEquipas(
     private val pedirLogo: () -> Unit,
     private val pedirExportacao: () -> Unit,
     private val pedirImportacao: () -> Unit,
+    private val pedirFoto: (Boolean) -> Unit,
     private val aoFechar: () -> Unit,
 ) {
     private val contexto = atividade.temaDeJanela()
@@ -163,6 +164,32 @@ class EcraEquipas(
         }
     }
 
+    // ---------- Jogadores ----------
+
+    private var jogadoresAberta: EcraJogadores? = null
+
+    private fun abrirJogadores(e: EquipaGuardada) {
+        jogadoresAberta = EcraJogadores(
+            atividade, e, pedirFoto,
+            aGuardar = { jogadores ->
+                val nova = e.copy(jogadores = jogadores)
+                val guardada = lista.substituir(lista.equipas.map { if (it.id == e.id) nova else it })
+                desenharLista()
+                guardada
+            },
+            aoFechar = { jogadoresAberta = null },
+        ).also { it.mostrar() }
+    }
+
+    fun aLerFoto() {
+        jogadoresAberta?.aLer()
+    }
+
+    /** Resultado da leitura de uma foto; null se não foi possível ler. */
+    fun fotoLida(lida: ListaLida?) {
+        jogadoresAberta?.fotoLida(lida)
+    }
+
     fun estado(texto: String, bom: Boolean) {
         estadoFicheiro.text = texto
         estadoFicheiro.setTextColor(if (bom) 0xFF6EE7B7.toInt() else 0xFFFCA5A5.toInt())
@@ -215,6 +242,7 @@ class EcraEquipas(
             val botoes = contexto.linha(
                 escolher("Casa", "casa", jogo.casa),
                 escolher("Fora", "fora", jogo.fora),
+                contexto.botao(if (e.jogadores.isEmpty()) "👕" else "👕 ${e.jogadores.size}", "jogadores-${e.sigla}") { abrirJogadores(e) },
                 contexto.botao("✎", "editar-${e.sigla}") { editar(e) },
                 contexto.botao("🗑", "apagar-${e.sigla}") { apagar(e) },
             )
@@ -272,7 +300,7 @@ class EcraEquipas(
             return
         }
         val antiga = lista.equipas.firstOrNull { it.id == aEditar }
-        val nova = EquipaGuardada(antiga?.id ?: Equipas.novoId(), s, n, cor.cor, logo)
+        val nova = EquipaGuardada(antiga?.id ?: Equipas.novoId(), s, n, cor.cor, logo, antiga?.jogadores.orEmpty())
         if (antiga != null) atualizarMarcador(antiga, nova)
         val guardada = lista.substituir(lista.equipas.filter { it.id != nova.id } + nova)
         limparFormulario()

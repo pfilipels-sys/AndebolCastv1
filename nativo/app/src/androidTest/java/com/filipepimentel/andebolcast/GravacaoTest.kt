@@ -233,14 +233,14 @@ class GravacaoTest {
     private fun esperarGravacao(segundos: Int) {
         esperar("gravar $segundos segundos", 90_000) {
             val t = texto("gravar")
-            t.startsWith("■ REC ") && t.removePrefix("■ REC ") >= Jogo.formatar(segundos)
+            t.startsWith("● REC") && t.substringAfter("\n") >= Jogo.formatar(segundos)
         }
     }
 
     private fun pararEEsperar() {
         tocar("gravar")
         esperar("guardar o vídeo") {
-            texto("gravar") == "● GRAVAR" && texto("aviso").contains("Vídeo guardado")
+            texto("gravar") == "REC" && texto("aviso").contains("Vídeo guardado")
         }
     }
 
@@ -298,12 +298,12 @@ class GravacaoTest {
         tocar("mais-casa")
         tocar("mais-fora")
         tocar("excluir-fora")
-        assertEquals("▶ INICIAR", texto("tempo"))
+        assertEquals("▶", texto("tempo"))
         tocar("tempo")
         SystemClock.sleep(2_200)
-        assertEquals("⏸ PAUSAR", texto("tempo"))
+        assertEquals("⏸", texto("tempo"))
         tocar("excluir-casa") // a exclusão para o cronómetro
-        assertEquals("▶ RETOMAR", texto("tempo"))
+        assertEquals("▶", texto("tempo"))
         tocar("tempo")
         captura("antes-de-gravar")
 
@@ -429,7 +429,7 @@ class GravacaoTest {
         assertEquals("1080", guardado.getString("qualidade", null))
         assertEquals(750, guardado.getInt("segundos", 0))
         assertEquals(false, guardado.getBoolean("emblema", true))
-        assertEquals("▶ RETOMAR", texto("tempo"))
+        assertEquals("▶", texto("tempo"))
         // Mudar a qualidade volta a ligar a câmara: tem de continuar a gravar
         SystemClock.sleep(3_000)
         gravar(2)
@@ -462,13 +462,39 @@ class GravacaoTest {
         SystemClock.sleep(3_000)
         cenario.moveToState(Lifecycle.State.RESUMED)
         val nome = "ABC BRAGA 23 - GARRETT 20 2ª parte.mp4"
-        esperar("guardar ao sair") { texto("gravar") == "● GRAVAR" && (videos()[nome] ?: 0) > 10_000 }
+        esperar("guardar ao sair") { texto("gravar") == "REC" && (videos()[nome] ?: 0) > 10_000 }
         // A câmara volta a funcionar depois de regressar
         SystemClock.sleep(3_000)
         tocar("mais-casa")
         gravar(2)
         pararEEsperar()
         assertTrue(videos().containsKey("ABC BRAGA 24 - GARRETT 20 2ª parte.mp4"))
+        cenario.close()
+    }
+
+    @Test
+    fun jogadoresDeUmaEquipaGuardamSe() {
+        abrir()
+        tocar("equipas")
+        noDialogo("equipa-sigla").perform(scrollTo(), replaceText("casfm"))
+        noDialogo("equipa-guardar").perform(scrollTo(), click())
+        noDialogo("jogadores-CASFM").perform(scrollTo(), click())
+        for (i in 0..1) {
+            noDialogo("jogadores-novo").perform(scrollTo(), click())
+            noDialogo("jogador-numero-$i").perform(scrollTo(), replaceText("7"))
+            noDialogo("jogador-nome-$i").perform(scrollTo(), replaceText("Jogador $i"))
+        }
+        // Dois jogadores com a mesma camisola não se guardam
+        noDialogo("jogadores-guardar").perform(scrollTo(), click())
+        noDialogo("jogadores-guardar").check(matches(isDisplayed()))
+        noDialogo("jogador-numero-1").perform(scrollTo(), replaceText("12"))
+        captura("jogadores")
+        noDialogo("jogadores-guardar").perform(scrollTo(), click())
+        SystemClock.sleep(500)
+        val ficheiro = File(contexto.filesDir, "equipas.json")
+        val guardados = Equipas.ler(ficheiro.readText()).single().jogadores
+        assertEquals(listOf(Jogador("7", "Jogador 0"), Jogador("12", "Jogador 1")), guardados)
+        noDialogo("equipas-fechar").perform(click())
         cenario.close()
     }
 
@@ -625,7 +651,7 @@ class GravacaoTest {
         pedir("{action:'penalty',payload:{team:'away'}}")
         pedir("{action:'toggleClock'}")
         esperar("aplicar os pedidos") {
-            preferencias.getInt("casa.golos", 0) == 1 && texto("tempo") == "⏸ PAUSAR" &&
+            preferencias.getInt("casa.golos", 0) == 1 && texto("tempo") == "⏸" &&
                 existe("exclusao-fora-0")
         }
         esperar("enviar o estado") {

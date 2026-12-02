@@ -47,11 +47,13 @@ import androidx.camera.video.Recorder
 import androidx.camera.video.VideoCapture
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
+import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.hypot
@@ -129,6 +131,21 @@ class MainActivity : ComponentActivity(), Acoes {
         registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
             if (uri != null) ecraEquipas?.logoEscolhido(Logotipos.importar(this, uri))
         }
+
+    private var fotoPedida: Uri? = null
+
+    private val tirarFoto =
+        registerForActivityResult(ActivityResultContracts.TakePicture()) { tirada ->
+            fotoPedida?.takeIf { tirada }?.let(::lerFoto)
+        }
+
+    private val escolherFoto =
+        registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let(::lerFoto) }
+
+    private fun lerFoto(foto: Uri) {
+        ecraEquipas?.aLerFoto()
+        LeitorFoto.ler(this, foto) { ecraEquipas?.fotoLida(it) }
+    }
 
     private val criarFicheiro =
         registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -741,6 +758,18 @@ class MainActivity : ComponentActivity(), Acoes {
                     abrirFicheiro.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
                 }
             },
+            pedirFoto = { tirar ->
+                comFicheiros {
+                    if (tirar) {
+                        val pasta = File(cacheDir, "fotos").apply { mkdirs() }
+                        val uri = FileProvider.getUriForFile(this, "$packageName.fotos", File(pasta, "lista.jpg"))
+                        fotoPedida = uri
+                        tirarFoto.launch(uri)
+                    } else {
+                        escolherFoto.launch("image/*")
+                    }
+                }
+            },
             aoFechar = {
                 ecraEquipas = null
                 ecraInteiro()
@@ -870,16 +899,17 @@ class MainActivity : ComponentActivity(), Acoes {
     private fun atualizar() {
         sobreposicao.quadro = jogo.quadro()
         val e = ecra
-        e.botaoTempo.text = when {
-            jogo.aContar -> "⏸ PAUSAR"
-            jogo.segundos > 0 -> "▶ RETOMAR"
-            else -> "▶ INICIAR"
+        e.botaoTempo.text = if (jogo.aContar) "⏸" else "▶"
+        e.botaoTempo.contentDescription = when {
+            jogo.aContar -> "Pausar"
+            jogo.segundos > 0 -> "Retomar"
+            else -> "Iniciar"
         }
-        e.botaoTempo.pintar(if (jogo.aContar) LARANJA else VERDE)
+        e.botaoTempo.pintarRedondo(if (jogo.aContar) LARANJA else VERDE)
         e.botaoParte.text = Jogo.PARTES[jogo.parte]
         e.botaoGravar.text =
-            if (gravador.aGravar) "■ REC ${Jogo.formatar(gravador.segundos.toInt())}" else "● GRAVAR"
-        e.botaoGravar.pintar(if (gravador.aGravar) VERMELHO else ESCURO)
+            if (gravador.aGravar) "● REC\n${Jogo.formatar(gravador.segundos.toInt())}" else "REC"
+        e.botaoGravar.pintarRedondo(VERMELHO)
         val pronta = gravador.aGravar || (camara != null && !aLigar)
         e.botaoGravar.isEnabled = pronta
         e.botaoGravar.alpha = if (pronta) 1f else 0.5f

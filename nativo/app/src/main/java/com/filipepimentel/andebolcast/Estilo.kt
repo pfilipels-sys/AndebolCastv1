@@ -45,6 +45,27 @@ fun View.pintar(cor: Int, raio: Int = 10) {
     }
 }
 
+/** Fundo redondo (círculo), para os botões de gravar e iniciar. */
+fun View.pintarRedondo(cor: Int) {
+    background = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setColor(cor)
+        setStroke(context.dp(1), 0x40FFFFFF)
+    }
+}
+
+/** Botão redondo de 56 dp, com o texto (ou símbolo) ao centro. */
+fun Context.botaoRedondo(texto: String, marca: String, cor: Int, acao: () -> Unit) =
+    botao(texto, marca, cor, acao).apply {
+        minWidth = dp(56)
+        minHeight = dp(56)
+        width = dp(56)
+        height = dp(56)
+        setPadding(0, 0, 0, 0)
+        includeFontPadding = false
+        pintarRedondo(cor)
+    }
+
 fun corDoTexto(fundo: Int): Int {
     val luz = 0.299 * Color.red(fundo) + 0.587 * Color.green(fundo) + 0.114 * Color.blue(fundo)
     return if (luz > 160) Color.BLACK else Color.WHITE

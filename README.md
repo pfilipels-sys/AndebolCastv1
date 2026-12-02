@@ -22,5 +22,5 @@ O APK fica em **Releases** (`AndebolCast.apk`).
 ## Versão nativa (Kotlin)
 
 A pasta `nativo/` tem uma segunda aplicação, escrita de raiz em Kotlin (CameraX), que se
-instala ao lado da primeira com o nome **AndebolCast N**. O GitHub compila-a, testa-a num
+instala ao lado da primeira com o nome **AndebolCast**. O GitHub compila-a, testa-a num
 telemóvel simulado e publica o ficheiro `AndebolCast-Nativo.apk` em *Releases* (`nativo-N`).

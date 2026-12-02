@@ -43,7 +43,7 @@ class Ecra(private val contexto: Context, val deitado: Boolean, private val acoe
     private val comandos = FrameLayout(contexto)
     private val escondiveis = mutableListOf<View>()
 
-    val botaoGravar = contexto.botao("● GRAVAR", "gravar") { acoes.gravar() }
+    val botaoGravar = contexto.botaoRedondo("REC", "gravar", VERMELHO) { acoes.gravar() }.apply { textSize = 13f }
     val botaoSom = contexto.botao("🎤", "som") { acoes.som() }
     val botaoComando = contexto.botao("📱", "comando") { acoes.comando() }
     private val botaoEquipas = contexto.botao("👥", "equipas") { acoes.equipas() }
@@ -52,10 +52,7 @@ class Ecra(private val contexto: Context, val deitado: Boolean, private val acoe
     val botaoParte = contexto.botao("", "parte") { acoes.parte() }
     val botaoDestaque = contexto.botao("⭐ DESTAQUE", "destaque", AMARELO) { acoes.destaque() }
     val botaoDestaques = contexto.botao("", "destaques") { acoes.verDestaques() }
-    val botaoTempo = contexto.botao("▶ INICIAR", "tempo", VERDE) { acoes.tempo() }.apply {
-        minWidth = contexto.dp(150)
-        minHeight = contexto.dp(52)
-    }
+    val botaoTempo = contexto.botaoRedondo("▶", "tempo", VERDE) { acoes.tempo() }.apply { textSize = 24f }
 
     lateinit var golosCasa: TextView
         private set
@@ -94,7 +91,7 @@ class Ecra(private val contexto: Context, val deitado: Boolean, private val acoe
         // Em cima, à direita: duas filas, para não tapar o marcador
         val topo = contexto.coluna(
             Gravity.END,
-            contexto.linha(botaoComando, botaoEquipas, botaoOpcoes, botaoSom, botaoGravar),
+            contexto.linha(botaoComando, botaoEquipas, botaoOpcoes, botaoSom),
             contexto.linha(textoZoom, botaoParte, botaoDestaques, botaoDestaque),
         )
         comandos.addView(topo, no(Gravity.TOP or Gravity.END))
@@ -104,7 +101,7 @@ class Ecra(private val contexto: Context, val deitado: Boolean, private val acoe
         val reiniciar = contexto.botao("↺", "reiniciar") { acoes.reiniciarTempo() }
         val olho = contexto.botao("👁", "olho") { acoes.mostrarOuEsconder() }
         // Numa só linha, para não tapar o marcador quando está em baixo
-        val centro = contexto.linha(reiniciar, botaoTempo, olho)
+        val centro = contexto.linha(reiniciar, botaoGravar, botaoTempo, olho)
 
         if (deitado) {
             comandos.addView(blocoCasa, no(Gravity.BOTTOM or Gravity.START))
@@ -127,7 +124,7 @@ class Ecra(private val contexto: Context, val deitado: Boolean, private val acoe
                 },
             )
         }
-        escondiveis.addAll(listOf(topo, blocoCasa, blocoFora, botaoTempo, reiniciar))
+        escondiveis.addAll(listOf(topo, blocoCasa, blocoFora, botaoGravar, botaoTempo, reiniciar))
         raiz.addView(
             aviso,
             FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER).apply {

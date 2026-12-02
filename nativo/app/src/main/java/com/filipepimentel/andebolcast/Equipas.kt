@@ -14,7 +14,11 @@ data class EquipaGuardada(
     val cor: Int,
     /** Imagem PNG em texto ("data:image/png;base64,…") ou vazio. */
     val logo: String = "",
+    val jogadores: List<Jogador> = emptyList(),
 )
+
+/** Um jogador da equipa: número da camisola (pode estar vazio) e nome. */
+data class Jogador(val numero: String, val nome: String)
 
 /**
  * Regras da lista de equipas. O ficheiro exportado é igual ao da aplicação web,
@@ -25,6 +29,15 @@ object Equipas {
     private val LOGO = Regex("data:image/png;base64,[A-Za-z0-9+/=]+")
     private const val MAXIMO_LOGO = 200_000
     const val MAXIMO_NOME_COMPLETO = 40
+    const val MAXIMO_JOGADORES = 60
+    private val NUMERO = Regex("[1-9][0-9]?")
+
+    /** Só aceita número de 1 a 99 e nome com texto; ordena pelo número (sem número no fim). */
+    fun limparJogadores(lista: List<Jogador>): List<Jogador> =
+        lista.map { Jogador(it.numero.trim().takeIf(NUMERO::matches).orEmpty(), it.nome.trim().take(60)) }
+            .filter { it.numero.isNotEmpty() || it.nome.isNotEmpty() }
+            .take(MAXIMO_JOGADORES)
+            .sortedBy { it.numero.toIntOrNull() ?: 100 }
 
     fun corParaTexto(cor: Int): String = String.format(Locale.ROOT, "#%06x", cor and 0xFFFFFF)
 
@@ -52,7 +65,14 @@ object Equipas {
         val nome = (o.opt("name") as? String)?.trim()?.take(MAXIMO_NOME_COMPLETO).orEmpty()
         val logo = (o.opt("logo") as? String)
             ?.takeIf { it.length < MAXIMO_LOGO && LOGO.matches(it) }.orEmpty()
-        return EquipaGuardada(id, sigla, nome, cor, logo)
+        val jogadores = (o.opt("players") as? JSONArray)?.let { a ->
+            (0 until a.length()).mapNotNull { i ->
+                a.optJSONObject(i)?.let { p ->
+                    Jogador((p.opt("number") as? String).orEmpty(), (p.opt("name") as? String).orEmpty())
+                }
+            }
+        }.orEmpty()
+        return EquipaGuardada(id, sigla, nome, cor, logo, limparJogadores(jogadores))
     }
 
     private fun paraJson(e: EquipaGuardada) = JSONObject()
@@ -60,6 +80,7 @@ object Equipas {
         .put("name", e.nome)
         .put("color", corParaTexto(e.cor))
         .put("logo", e.logo)
+        .put("players", JSONArray(e.jogadores.map { JSONObject().put("number", it.numero).put("name", it.nome) }))
 
     /** Lê a lista guardada no telemóvel. */
     fun ler(texto: String): List<EquipaGuardada> = runCatching {
@@ -99,7 +120,11 @@ object Equipas {
             val i = resultado.indexOfFirst { mesma(it, equipa.sigla, equipa.nome) }
             if (i >= 0) {
                 val antes = resultado[i]
-                val depois = equipa.copy(id = antes.id, logo = equipa.logo.ifEmpty { antes.logo })
+                val depois = equipa.copy(
+                    id = antes.id,
+                    logo = equipa.logo.ifEmpty { antes.logo },
+                    jogadores = equipa.jogadores.ifEmpty { antes.jogadores },
+                )
                 resultado[i] = depois
                 mudancas += antes to depois
                 atualizadas++
