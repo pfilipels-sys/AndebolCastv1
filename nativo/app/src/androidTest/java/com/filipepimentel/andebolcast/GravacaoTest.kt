@@ -481,6 +481,29 @@ class GravacaoTest {
     }
 
     @Test
+    fun jogadoresApresentadosAteIniciarOJogo() {
+        val lista = listOf(
+            EquipaGuardada("1", "PORTO", "", 0xFF1D4ED8.toInt(), "", listOf(Jogador("1", "Rui Costa"), Jogador("7", "Ana Silva"), Jogador("12", "Maria Santos Lima"))),
+            EquipaGuardada("2", "AGUAS", "", 0xFFDC2626.toInt(), "", listOf(Jogador("5", "Pedro Lima"), Jogador("9", "Joana Reis"))),
+        )
+        File(contexto.filesDir, "equipas.json").writeText(Equipas.escrever(lista))
+        preferencias.edit().putString("casa.nome", "PORTO").putString("fora.nome", "AGUAS").commit()
+        abrir()
+        // Antes de gravar não há apresentação
+        assertTrue(naVista("reiniciar") { it.visibility == View.VISIBLE })
+        gravar(2)
+        // Ao gravar a 1.ª parte, os jogadores aparecem e ficam só os botões de gravar e iniciar
+        assertTrue(naVista("reiniciar") { it.visibility == View.INVISIBLE })
+        captura("apresentacao")
+        // Ao iniciar o jogo saem do ecrã
+        tocar("tempo")
+        esperar("os botões voltarem") { naVista("reiniciar") { it.visibility == View.VISIBLE } }
+        captura("apresentacao-depois")
+        tocar("gravar")
+        cenario.close()
+    }
+
+    @Test
     fun jogadoresDeUmaEquipaGuardamSe() {
         abrir()
         tocar("equipas")

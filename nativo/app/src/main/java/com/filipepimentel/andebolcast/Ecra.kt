@@ -188,8 +188,26 @@ class Ecra(private val contexto: Context, val deitado: Boolean, private val acoe
         if (vista is ViewGroup) for (i in 0 until vista.childCount) suavizar(vista.getChildAt(i))
     }
 
+    private var comandosVisiveis = true
+    private var apresentando = false
+
     /** Esconde os botões para se ver a imagem toda; o 👁 volta a mostrá-los. */
     fun mostrarComandos(visiveis: Boolean) {
-        for (v in escondiveis) v.visibility = if (visiveis) View.VISIBLE else View.INVISIBLE
+        comandosVisiveis = visiveis
+        aplicarVisibilidade()
+    }
+
+    /** Enquanto os jogadores são apresentados ficam só os botões de gravar e iniciar. */
+    fun apresentar(sim: Boolean) {
+        if (apresentando == sim) return
+        apresentando = sim
+        aplicarVisibilidade()
+    }
+
+    private fun aplicarVisibilidade() {
+        for (v in escondiveis) {
+            val essencial = v === botaoGravar || v === botaoTempo
+            v.visibility = if (comandosVisiveis && (essencial || !apresentando)) View.VISIBLE else View.INVISIBLE
+        }
     }
 }

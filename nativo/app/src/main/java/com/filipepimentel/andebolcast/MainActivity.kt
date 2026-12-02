@@ -132,6 +132,17 @@ class MainActivity : ComponentActivity(), Acoes {
             if (uri != null) ecraEquipas?.logoEscolhido(Logotipos.importar(this, uri))
         }
 
+    /** Os jogadores anunciados ao lado: desde que a 1.ª parte começa a gravar até iniciar o jogo. */
+    private var apresentacao: Apresentacao? = null
+
+    private fun montarApresentacao(): Apresentacao? {
+        val guardadas = runCatching { Equipas.ler(File(filesDir, "equipas.json").readText()) }.getOrDefault(emptyList())
+        fun de(equipa: Equipa) = guardadas.firstOrNull { it.sigla == equipa.nome }?.jogadores.orEmpty()
+        val casa = de(jogo.casa)
+        val fora = de(jogo.fora)
+        return if (casa.isEmpty() && fora.isEmpty()) null else Apresentacao(casa, fora)
+    }
+
     private var fotoPedida: Uri? = null
 
     private val tirarFoto =
@@ -602,6 +613,9 @@ class MainActivity : ComponentActivity(), Acoes {
             ecra.aviso.visibility = View.GONE
             gravador.iniciar(saida, nome = { jogo.nomeFicheiro() }, aoMudar = ::atualizar, aoTerminar = ::terminou)
             aplicarProporcao()
+            // Só ao começar a gravar a 1.ª parte, antes de o jogo começar
+            apresentacao = if (jogo.parte == 0 && !jogo.aContar && jogo.segundos == 0) montarApresentacao() else null
+            atualizar()
         } catch (e: Exception) {
             Log.e("AndebolCast", "Não foi possível gravar", e)
             mostrarAviso("Não foi possível gravar: ${e.message}")
@@ -609,6 +623,7 @@ class MainActivity : ComponentActivity(), Acoes {
     }
 
     private fun terminou(r: VideoGuardado) {
+        apresentacao = null
         val pedidos = marcas.toList()
         marcas.clear()
         if (isDestroyed) return
@@ -875,6 +890,7 @@ class MainActivity : ComponentActivity(), Acoes {
 
     override fun tempo() {
         jogo.alternar(SystemClock.elapsedRealtime())
+        if (jogo.aContar) apresentacao = null // o jogo começou: os jogadores saem do ecrã
         mudou()
     }
 
@@ -924,8 +940,9 @@ class MainActivity : ComponentActivity(), Acoes {
 
     /** Atualiza o marcador do vídeo, os botões e o comando remoto. */
     private fun atualizar() {
-        sobreposicao.quadro = jogo.quadro()
+        sobreposicao.quadro = jogo.quadro().copy(apresentacao = apresentacao)
         val e = ecra
+        e.apresentar(apresentacao != null)
         e.botaoTempo.text = if (jogo.aContar) "⏸" else "▶"
         e.botaoTempo.contentDescription = when {
             jogo.aContar -> "Pausar"

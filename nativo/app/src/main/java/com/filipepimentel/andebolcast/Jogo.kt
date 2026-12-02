@@ -28,7 +28,12 @@ data class Quadro(
     val logoCasa: String = "",
     val logoFora: String = "",
     val mostrarEmblema: Boolean = true,
+    /** Jogadores a anunciar ao lado do vídeo, até o jogo começar. */
+    val apresentacao: Apresentacao? = null,
 )
+
+/** Os jogadores de cada equipa, mostrados ao lado quando começa a gravação da 1.ª parte. */
+data class Apresentacao(val casa: List<Jogador>, val fora: List<Jogador>)
 
 enum class Posicao(val titulo: String) {
     CIMA_ESQUERDA("Em cima, à esquerda"),

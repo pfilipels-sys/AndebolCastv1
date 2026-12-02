@@ -27,6 +27,15 @@ object Logotipos {
         BitmapFactory.decodeByteArray(dados, 0, dados.size)
     }.getOrNull()
 
+    private val fotos = HashMap<String, Bitmap?>()
+
+    /** A fotografia de um jogador (já redonda), descodificada uma vez. */
+    @Synchronized
+    fun foto(foto: String): Bitmap? {
+        if (foto.isEmpty()) return null
+        return fotos.getOrPut(foto) { descodificar(foto) }
+    }
+
     /** O logótipo de uma equipa já recortado em círculo (calculado uma vez). */
     @Synchronized
     fun redondo(logo: String): Bitmap? {

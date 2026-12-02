@@ -160,6 +160,80 @@ class Marcador(private val emblema: Bitmap? = null) {
         q.exclusoesFora.forEachIndexed { i, seg ->
             exclusao(inicio + placar - px(12) - larguraExcl - i * (larguraExcl + px(4)), seg)
         }
+
+        q.apresentacao?.let {
+            val topo = if (q.posicao.emBaixo) px(58) else y + alturaCaixa + px(36)
+            val fundo = if (q.posicao.emBaixo) y - alturaExcl - px(16) else ch - deBaixo
+            apresentar(canvas, cw, s, topo, fundo, it, q)
+        }
+    }
+
+    /** Anuncia os jogadores: uma coluna de cada equipa, uma de cada lado, com a foto, o número e o nome. */
+    private fun apresentar(canvas: Canvas, cw: Float, s: Float, topo: Float, fundo: Float, a: Apresentacao, q: Quadro) {
+        fun px(v: Int) = (v * s).roundToInt().toFloat()
+        val margem = px(14)
+        val largura = min(px(236), cw * 0.46f)
+        val cabecalho = px(30)
+        val minimo = px(22)
+        fun coluna(esquerda: Float, nome: String, cor: Int, lista: List<Jogador>) {
+            val cabem = ((fundo - topo - cabecalho - px(8)) / minimo).toInt().coerceAtLeast(1)
+            val jogadores = lista.take(min(cabem, 18))
+            if (jogadores.isEmpty()) return
+            val linha = max(px(14), min(px(54), (fundo - topo - cabecalho - px(8)) / jogadores.size))
+            val altura = cabecalho + jogadores.size * linha + px(8)
+            caixa.color = Color.argb(205, 15, 23, 42)
+            caixa.setShadowLayer(10 * s, 0f, 3 * s, Color.argb(110, 0, 0, 0))
+            arredondado(canvas, esquerda, topo, largura, altura, px(14))
+            caixa.clearShadowLayer()
+            // Cabeçalho com o nome e a cor da equipa
+            caixa.color = cor
+            retangulo.set(esquerda, topo, esquerda + largura, topo + cabecalho)
+            contorno.rewind()
+            contorno.addRoundRect(retangulo, floatArrayOf(px(14), px(14), px(14), px(14), 0f, 0f, 0f, 0f), Path.Direction.CW)
+            canvas.drawPath(contorno, caixa)
+            esquerdaDe(canvas, nome, esquerda + px(12), topo + cabecalho / 2, px(15), negrito, corDoTexto(cor), largura - px(24))
+            jogadores.forEachIndexed { i, j ->
+                val meio = topo + cabecalho + px(4) + i * linha + linha / 2
+                val d = linha * 0.84f
+                val cx = esquerda + px(10) + d / 2
+                val foto = Logotipos.foto(j.foto)
+                if (foto != null) {
+                    canvas.save()
+                    contorno.rewind()
+                    contorno.addCircle(cx, meio, d / 2, Path.Direction.CW)
+                    canvas.clipPath(contorno)
+                    retangulo.set(cx - d / 2, meio - d / 2, cx + d / 2, meio + d / 2)
+                    canvas.drawBitmap(foto, null, retangulo, desenho)
+                    canvas.restore()
+                } else {
+                    caixa.color = cor
+                    canvas.drawCircle(cx, meio, d / 2, caixa)
+                }
+                val tamanho = min(px(17), linha * 0.46f)
+                val x0 = esquerda + px(10) + d + px(8)
+                val larguraNumero = px(30)
+                esquerdaDe(canvas, j.numero, x0, meio, tamanho, forte, Color.rgb(250, 204, 21), larguraNumero)
+                esquerdaDe(canvas, j.nome, x0 + larguraNumero, meio, tamanho, negrito, Color.WHITE, largura - (x0 + larguraNumero - esquerda) - px(8))
+            }
+        }
+        coluna(margem, q.nomeCasa, q.corCasa, a.casa)
+        coluna(cw - margem - largura, q.nomeFora, q.corFora, a.fora)
+    }
+
+    /** Texto alinhado à esquerda, apertado se não couber em [largura]. */
+    private fun esquerdaDe(canvas: Canvas, t: String, x: Float, meio: Float, tamanho: Float, fonte: Typeface, cor: Int, largura: Float) {
+        if (t.isEmpty()) return
+        texto.typeface = fonte
+        texto.textSize = tamanho
+        texto.color = cor
+        texto.textAlign = Paint.Align.LEFT
+        texto.textScaleX = 1f
+        val medida = texto.measureText(t)
+        if (medida > largura) texto.textScaleX = max(0.55f, largura / medida)
+        val m = texto.fontMetrics
+        canvas.drawText(t, x, meio - (m.ascent + m.descent) / 2, texto)
+        texto.textAlign = Paint.Align.CENTER
+        texto.textScaleX = 1f
     }
 
     private fun arredondado(canvas: Canvas, x: Float, y: Float, w: Float, h: Float, r: Float) {
