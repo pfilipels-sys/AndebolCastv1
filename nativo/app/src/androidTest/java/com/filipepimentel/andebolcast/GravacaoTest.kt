@@ -483,11 +483,11 @@ class GravacaoTest {
     @Test
     fun jogadoresApresentadosAteIniciarOJogo() {
         val lista = listOf(
-            EquipaGuardada("1", "PORTO", "", 0xFF1D4ED8.toInt(), "", listOf(Jogador("1", "Rui Costa"), Jogador("7", "Ana Silva"), Jogador("12", "Maria Santos Lima"))),
-            EquipaGuardada("2", "AGUAS", "", 0xFFDC2626.toInt(), "", listOf(Jogador("5", "Pedro Lima"), Jogador("9", "Joana Reis"))),
+            EquipaGuardada("1", "LUSOS", "", 0xFF1D4ED8.toInt(), "", listOf(Jogador("1", "Rui Costa"), Jogador("7", "Ana Silva"), Jogador("12", "Maria Santos Lima"))),
+            EquipaGuardada("2", "BEIRA", "", 0xFFDC2626.toInt(), "", listOf(Jogador("5", "Pedro Lima"), Jogador("9", "Joana Reis"))),
         )
         File(contexto.filesDir, "equipas.json").writeText(Equipas.escrever(lista))
-        preferencias.edit().putString("casa.nome", "PORTO").putString("fora.nome", "AGUAS").commit()
+        preferencias.edit().putString("casa.nome", "LUSOS").putString("fora.nome", "BEIRA").commit()
         abrir()
         // Antes de gravar não há apresentação
         assertTrue(naVista("reiniciar") { it.visibility == View.VISIBLE })
