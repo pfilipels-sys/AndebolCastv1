@@ -237,10 +237,18 @@ class Marcador(private val emblema: Bitmap? = null) {
         texto.color = cor
         texto.textAlign = Paint.Align.LEFT
         texto.textScaleX = 1f
-        val medida = texto.measureText(t)
-        if (medida > largura) texto.textScaleX = max(0.55f, largura / medida)
+        // Aperta até 70%; se ainda não couber, usa só o primeiro e o último nome e, no fim, corta com "…"
+        fun cabe(s: String) = texto.measureText(s) * 0.7f <= largura
+        var escrito = t
+        if (!cabe(escrito)) {
+            val p = t.trim().split(" ").filter { it.isNotEmpty() }
+            if (p.size > 2) escrito = p.first() + " " + p.last()
+        }
+        while (escrito.length > 1 && !cabe(escrito)) escrito = escrito.dropLast(if (escrito.endsWith("…")) 2 else 1) + "…"
+        val medida = texto.measureText(escrito)
+        if (medida > largura) texto.textScaleX = max(0.7f, largura / medida)
         val m = texto.fontMetrics
-        canvas.drawText(t, x, meio - (m.ascent + m.descent) / 2, texto)
+        canvas.drawText(escrito, x, meio - (m.ascent + m.descent) / 2, texto)
         texto.textAlign = Paint.Align.CENTER
         texto.textScaleX = 1f
     }
