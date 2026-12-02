@@ -1,58 +1,84 @@
 package com.filipepimentel.andebolcast
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Dialog
 import android.graphics.Color
+import android.net.Uri
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
-import android.widget.ImageView
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 
-/** Janela "Procurar equipa na web": escreve-se o nome, escolhe-se um resultado e a equipa fica preenchida. */
+/**
+ * Janela "Procurar equipa na web": mostra o Google Imagens para o nome escrito.
+ * Mantém-se o dedo sobre o emblema certo para o escolher; o nome escrito passa a ser o nome da equipa.
+ */
 class EcraPesquisaEquipa(
     private val atividade: Activity,
     private val aEscolher: (nome: String, logo: String) -> Unit,
 ) {
     private val contexto = atividade.temaDeJanela()
-    private val termo = contexto.campo("", "web-termo", 60, "Nome da equipa (ex.: ABC Braga)")
-    private val estado = TextView(contexto).apply { tag = "web-estado"; setTextColor(0xFFFCD34D.toInt()) }
-    private val resultados = LinearLayout(contexto).apply { orientation = LinearLayout.VERTICAL }
+    private val termo = contexto.campo("", "web-termo", Equipas.MAXIMO_NOME_COMPLETO, "Nome da equipa (ex.: ABC Braga)")
+    private val estado = TextView(contexto).apply {
+        tag = "web-estado"
+        setTextColor(0xFFFCD34D.toInt())
+        setPadding(contexto.dp(14), contexto.dp(2), contexto.dp(14), contexto.dp(2))
+    }
+    private var vista: WebView? = null
     private var janela: Dialog? = null
-    private var pesquisa = 0
 
+    @SuppressLint("SetJavaScriptEnabled")
     fun mostrar() {
-        val corpo = LinearLayout(contexto).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(contexto.dp(14), contexto.dp(6), contexto.dp(14), contexto.dp(10))
-            addView(termo)
-            addView(contexto.botao("🔎 Procurar", "web-procurar", AZUL) { procurar() }, contexto.margens(MATCH_PARENT))
-            addView(estado)
-            addView(resultados)
+        val web = WebView(contexto).apply {
+            tag = "web-vista"
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.cacheMode = WebSettings.LOAD_DEFAULT
+            webViewClient = WebViewClient()
+            setOnLongClickListener {
+                val alvo = hitTestResult
+                val imagem = alvo.extra
+                if ((alvo.type == WebView.HitTestResult.IMAGE_TYPE || alvo.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) &&
+                    !imagem.isNullOrEmpty()
+                ) {
+                    escolher(imagem)
+                    true
+                } else {
+                    false
+                }
+            }
         }
-        val cabecalho = LinearLayout(contexto).apply {
+        vista = web
+        val barra = LinearLayout(contexto).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(contexto.dp(16), contexto.dp(8), contexto.dp(16), contexto.dp(4))
-            addView(TextView(contexto).apply {
-                text = "🔎 Procurar equipa na web"
-                textSize = 18f
-                setTextColor(Color.WHITE)
-            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            setPadding(contexto.dp(14), contexto.dp(6), contexto.dp(14), contexto.dp(2))
+            addView(termo, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(contexto.botao("🔎", "web-procurar", AZUL) { procurar() })
             addView(contexto.botao("✕", "web-fechar") { janela?.dismiss() })
         }
+        estado.text = "Escreva o nome da equipa e procure. Depois mantenha o dedo carregado sobre o emblema certo."
         janela = Dialog(atividade, android.R.style.Theme_Material_NoActionBar).apply {
             setContentView(LinearLayout(contexto).apply {
                 orientation = LinearLayout.VERTICAL
                 fitsSystemWindows = true
                 setBackgroundColor(0xFF090D16.toInt())
-                addView(cabecalho)
-                addView(ScrollView(contexto).apply { addView(corpo) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+                addView(barra)
+                addView(estado)
+                addView(web, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             })
             window?.setLayout(MATCH_PARENT, MATCH_PARENT)
             window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            setOnDismissListener {
+                web.stopLoading()
+                web.destroy()
+                vista = null
+            }
             show()
         }
     }
@@ -63,59 +89,25 @@ class EcraPesquisaEquipa(
             estado.text = "Escreva o nome da equipa."
             return
         }
-        val minha = ++pesquisa
-        resultados.removeAllViews()
         estado.setTextColor(0xFFFCD34D.toInt())
-        estado.text = "A procurar…"
-        Thread {
-            val lista = PesquisaEquipas.procurar(pedido)
-            atividade.runOnUiThread {
-                if (minha != pesquisa || janela?.isShowing != true) return@runOnUiThread
-                if (lista.isEmpty()) {
-                    estado.text = "Não encontrei nada. Verifique a ligação à internet ou experimente outro nome (por exemplo só o nome do clube)."
-                    return@runOnUiThread
-                }
-                estado.text = "Toque na equipa certa:"
-                lista.forEach { desenhar(it) }
-            }
-        }.start()
+        estado.text = "Mantenha o dedo carregado sobre o emblema certo para o escolher."
+        vista?.loadUrl("https://www.google.com/search?tbm=isch&q=" + Uri.encode("$pedido logo"))
     }
 
-    private fun desenhar(r: ResultadoEquipa) {
-        val imagem = ImageView(contexto).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.WHITE) }
-        val linha = LinearLayout(contexto).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            tag = "web-resultado"
-            setPadding(contexto.dp(8), contexto.dp(8), contexto.dp(8), contexto.dp(8))
-            pintar(0xFF1F2937.toInt(), 10)
-            addView(imagem, contexto.margens(contexto.dp(56), contexto.dp(56)))
-            addView(TextView(contexto).apply {
-                text = r.titulo
-                textSize = 16f
-                setTextColor(Color.WHITE)
-                setPadding(contexto.dp(12), 0, 0, 0)
-            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            setOnClickListener { escolher(r) }
-        }
-        resultados.addView(linha, contexto.margens(MATCH_PARENT).apply { topMargin = contexto.dp(6) })
-        val minha = pesquisa
-        Thread {
-            val miniatura = PesquisaEquipas.miniatura(r.imagem)
-            atividade.runOnUiThread { if (minha == pesquisa && miniatura != null) imagem.setImageBitmap(miniatura) }
-        }.start()
-    }
-
-    private fun escolher(r: ResultadoEquipa) {
+    private fun escolher(imagem: String) {
+        val nome = termo.text.toString().trim()
+        estado.setTextColor(0xFFFCD34D.toInt())
         estado.text = "A obter o logótipo…"
         Thread {
-            val logo = PesquisaEquipas.descarregar(r.imagem)
+            val logo = PesquisaEquipas.descarregar(imagem)
             atividade.runOnUiThread {
                 if (janela?.isShowing != true) return@runOnUiThread
                 if (logo == null) {
-                    estado.text = "Não foi possível obter o logótipo. Tente outro resultado."
+                    estado.setTextColor(0xFFFCA5A5.toInt())
+                    estado.text = "Não foi possível obter essa imagem. Tente outro emblema."
                 } else {
                     janela?.dismiss()
-                    aEscolher(r.titulo, logo)
+                    aEscolher(nome, logo)
                 }
             }
         }.start()

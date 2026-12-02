@@ -77,9 +77,13 @@ object PesquisaEquipas {
         return todos.distinctBy { it.imagem }.take(12)
     }
 
-    /** Descarrega uma imagem e reduz para no máximo 128 pontos, em PNG ("data:"). */
+    /** Obtém uma imagem ("data:" ou endereço) e reduz para no máximo 128 pontos, em PNG ("data:"). */
     fun descarregar(endereco: String): String? = runCatching {
-        val bytes = obter(endereco) ?: return null
+        val bytes = if (endereco.startsWith("data:")) {
+            Base64.decode(endereco.substringAfter("base64,"), Base64.DEFAULT)
+        } else {
+            obter(endereco) ?: return null
+        }
         val grande = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
         val k = min(1f, 128f / max(grande.width, grande.height))
         val pequena = Bitmap.createScaledBitmap(
