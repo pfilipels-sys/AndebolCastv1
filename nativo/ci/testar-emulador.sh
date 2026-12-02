@@ -19,8 +19,13 @@ sleep 40
 adb shell am force-stop "$pacote"
 adb logcat -G 16M
 adb logcat -c
+# Se o telemóvel simulado ficar lento, o Android mostra "o Launcher não responde" e isso tira o foco à aplicação:
+# fecha essas janelas do sistema de poucos em poucos segundos durante os testes
+( while true; do adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1; sleep 3; done ) &
+fechador=$!
 timeout 1500 adb shell am instrument -w -r "$pacote.test/androidx.test.runner.AndroidJUnitRunner" | tee "$saida/testes.txt"
 
+kill "$fechador" 2>/dev/null
 adb logcat -d > "$saida/logcat-completo.txt"
 grep -E "AndebolCast|AndroidRuntime|TestRunner|CameraX|Recorder|OverlayEffect|SurfaceProcessor|StreamSharing|VideoCapture" \
   "$saida/logcat-completo.txt" | tail -n 40000 > "$saida/logcat.txt"
