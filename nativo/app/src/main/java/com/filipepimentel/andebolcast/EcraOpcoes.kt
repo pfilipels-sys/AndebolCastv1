@@ -52,12 +52,25 @@ class EcraOpcoes(
 
     fun mostrar() {
         val contexto = atividade.temaDeJanela()
-        val conteudo = LinearLayout(contexto).apply {
+        val pagina = LinearLayout(contexto).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(contexto.dp(20), contexto.dp(8), contexto.dp(20), contexto.dp(8))
+            setPadding(contexto.dp(14), contexto.dp(8), contexto.dp(14), contexto.dp(8))
+        }
+        var conteudo = pagina
+
+        /** Abre uma caixa de cantos arredondados; o que se acrescentar a seguir fica lá dentro. */
+        fun caixa() {
+            val c = LinearLayout(contexto).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(contexto.dp(14), contexto.dp(4), contexto.dp(14), contexto.dp(12))
+                pintar(0xFF111827.toInt(), 16)
+            }
+            pagina.addView(c, LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(0, contexto.dp(6), 0, contexto.dp(6)) })
+            conteudo = c
         }
 
         fun campos(rotulo: String, equipa: Equipa): Pair<EditText, EscolhaDeCor> {
+            caixa()
             conteudo.addView(contexto.titulo(rotulo))
             val nome = contexto.campo(equipa.nome, "nome-$rotulo", Jogo.MAXIMO_NOME)
             val cor = EscolhaDeCor(contexto, equipa.cor)
@@ -68,6 +81,7 @@ class EcraOpcoes(
         val casa = campos("Equipa da casa", jogo.casa)
         val fora = campos("Equipa de fora", jogo.fora)
 
+        caixa()
         conteudo.addView(contexto.titulo("Tempo inicial (minutos : segundos)"))
         fun numero(valor: Int, marca: String) = EditText(contexto).apply {
             setText(valor.toString())
@@ -91,7 +105,8 @@ class EcraOpcoes(
         }
         conteudo.addView(posicao)
 
-        fun grupo(titulo: String, marca: String, valores: List<Pair<String, String>>, atual: String): () -> String {
+        fun grupo(titulo: String, marca: String, valores: List<Pair<String, String>>, atual: String, nova: Boolean = false): () -> String {
+            if (nova) caixa()
             conteudo.addView(contexto.titulo(titulo))
             val grupo = RadioGroup(contexto)
             val botoes = valores.map { (valor, texto) ->
@@ -109,7 +124,7 @@ class EcraOpcoes(
         }
         val proporcao = grupo(
             "Proporção da gravação", "proporcao",
-            Proporcao.entries.map { it.name to it.titulo }, definicoes.proporcao.name,
+            Proporcao.entries.map { it.name to it.titulo }, definicoes.proporcao.name, nova = true,
         )
         val qualidade = grupo(
             "Qualidade do vídeo", "qualidade",
@@ -122,6 +137,7 @@ class EcraOpcoes(
             isChecked = ligada
             conteudo.addView(this)
         }
+        caixa()
         conteudo.addView(contexto.titulo("Rodapé do patrocinador"))
         val patrocinioTexto = contexto.campo(definicoes.patrocinioTexto, "patrocinio-texto", 200, "Texto a rolar (vazio = só o logótipo)")
             .apply { inputType = android.text.InputType.TYPE_CLASS_TEXT }
@@ -135,11 +151,13 @@ class EcraOpcoes(
         ))
         conteudo.addView(estadoPatrocinio)
         desenharLogoPatrocinio()
+        caixa()
         conteudo.addView(contexto.titulo("Outras opções"))
         val emblema = escolha("Mostrar logótipo AndebolCast no marcador do vídeo", "emblema", jogo.mostrarEmblema)
         val destaques = escolha("Botão Destaque (10 s antes e 10 s depois)", "destaques-ligados", definicoes.destaques)
         val avisarVersoes = escolha("Avisar quando houver uma versão nova para descarregar", "avisar-versoes", definicoes.avisarVersoes)
 
+        caixa()
         val textoTransparencia = TextView(contexto).apply { setPadding(0, contexto.dp(12), 0, 0) }
         val transparencia = android.widget.SeekBar(contexto).apply {
             tag = "transparencia-botoes"
@@ -157,6 +175,7 @@ class EcraOpcoes(
         conteudo.addView(transparencia)
 
         zoom?.let { texto ->
+            caixa()
             conteudo.addView(TextView(contexto).apply {
                 text = texto
                 tag = "limites-zoom"
@@ -179,11 +198,11 @@ class EcraOpcoes(
                 janela?.dismiss()
             }
         }
-        conteudo.addView(novo, contexto.margens())
+        pagina.addView(novo, contexto.margens())
 
         janela = AlertDialog.Builder(contexto)
             .setTitle("Opções")
-            .setView(ScrollView(contexto).apply { addView(conteudo) })
+            .setView(ScrollView(contexto).apply { addView(pagina) })
             .setPositiveButton("Guardar") { _, _ ->
                 fun aplicar(equipa: Equipa, c: Pair<EditText, EscolhaDeCor>) {
                     val nome = c.first.text.toString().trim().uppercase()
