@@ -70,27 +70,47 @@ class EcraEquipas(
             orientation = LinearLayout.VERTICAL
             setPadding(contexto.dp(10), contexto.dp(4), contexto.dp(10), contexto.dp(10))
         }
-        val formulario = coluna().apply {
-            addView(tituloFormulario)
-            addView(contexto.botao("🔎 Procurar equipa na web", "equipa-web") { EcraPesquisaEquipa(atividade, ::equipaEncontrada).mostrar() }, contexto.margens(MATCH_PARENT))
-            addView(sigla)
-            addView(nome)
-            addView(contexto.titulo("Cor"))
-            addView(cor.vista)
-            addView(contexto.titulo("Logótipo (opcional)"))
-            addView(contexto.linha(contexto.botao("Escolher logótipo", "equipa-logo") { pedirLogo() }, botaoRemoverLogo))
-            addView(imagemLogo, LinearLayout.LayoutParams(contexto.dp(64), contexto.dp(64)))
-            addView(estadoFormulario)
-            addView(botaoGuardar, contexto.margens(MATCH_PARENT))
-            addView(botaoCancelar, contexto.margens(MATCH_PARENT))
-            addView(contexto.titulo("Passar a lista para outro telemóvel"))
-            addView(contexto.linha(
-                contexto.botao("⬆️ Exportar", "equipas-exportar") { pedirExportacao() },
-                contexto.botao("⬇️ Importar", "equipas-importar") { pedirImportacao() },
-            ))
-            addView(estadoFicheiro)
+        /** Caixa de cantos arredondados que agrupa uma parte do ecrã. */
+        fun caixa(bloco: LinearLayout.() -> Unit) = LinearLayout(contexto).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(contexto.dp(14), contexto.dp(4), contexto.dp(14), contexto.dp(12))
+            pintar(0xFF111827.toInt(), 16)
+            bloco()
         }
-        val listagem = coluna().apply { addView(linhas) }
+        fun LinearLayout.pôr(c: View) = addView(
+            c, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(0, contexto.dp(6), 0, contexto.dp(6)) },
+        )
+        val formulario = coluna().apply {
+            pôr(caixa {
+                addView(tituloFormulario)
+                addView(contexto.botao("🔎 Procurar equipa na web", "equipa-web") { EcraPesquisaEquipa(atividade, ::equipaEncontrada).mostrar() }, contexto.margens(MATCH_PARENT))
+                addView(sigla)
+                addView(nome)
+            })
+            pôr(caixa {
+                addView(contexto.titulo("Cor"))
+                addView(cor.vista)
+            })
+            pôr(caixa {
+                addView(contexto.titulo("Logótipo (opcional)"))
+                addView(contexto.linha(contexto.botao("Escolher logótipo", "equipa-logo") { pedirLogo() }, botaoRemoverLogo))
+                addView(imagemLogo, LinearLayout.LayoutParams(contexto.dp(64), contexto.dp(64)))
+            })
+            pôr(caixa {
+                addView(estadoFormulario)
+                addView(botaoGuardar, contexto.margens(MATCH_PARENT))
+                addView(botaoCancelar, contexto.margens(MATCH_PARENT))
+            })
+            pôr(caixa {
+                addView(contexto.titulo("Passar a lista para outro telemóvel"))
+                addView(contexto.linha(
+                    contexto.botao("⬆️ Exportar", "equipas-exportar") { pedirExportacao() },
+                    contexto.botao("⬇️ Importar", "equipas-importar") { pedirImportacao() },
+                ))
+                addView(estadoFicheiro)
+            })
+        }
+        val listagem = coluna().apply { pôr(caixa { addView(linhas) }) }
 
         val deitado = atividade.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val corpo: View = if (deitado) {
