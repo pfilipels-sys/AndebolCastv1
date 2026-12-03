@@ -17,10 +17,16 @@ class MarcadorTest {
         return b
     }
 
+    private fun pintadoNaFaixa(b: Bitmap) =
+        (0 until b.width).any { x -> (692 until 716).any { y -> Color.alpha(b.getPixel(x, y)) > 150 } }
+
     @Test
-    fun rodapeDoPatrocinadorPintaAFaixaDeBaixo() {
-        assertTrue(Color.alpha(desenhar("Patrocinador Exemplo").getPixel(1270, 716)) > 100)
-        assertEquals(0, Color.alpha(desenhar("").getPixel(1270, 716)))
+    fun rodapeDoPatrocinadorEscreveTextoBrancoSemFundo() {
+        val b = desenhar("Patrocinador Exemplo")
+        assertTrue(pintadoNaFaixa(b))
+        // Sem fundo escuro: o canto da faixa continua transparente
+        assertEquals(0, Color.alpha(b.getPixel(1275, 718)))
+        assertTrue(!pintadoNaFaixa(desenhar("")))
     }
 
     @Test

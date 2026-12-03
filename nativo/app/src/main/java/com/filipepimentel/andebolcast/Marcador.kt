@@ -174,8 +174,6 @@ class Marcador(private val emblema: Bitmap? = null) {
     private fun rodape(canvas: Canvas, cw: Float, ch: Float, s: Float, q: Quadro) {
         val altura = 34f * s
         val topoFaixa = ch - altura
-        caixa.color = Color.argb(215, 15, 23, 42)
-        canvas.drawRect(0f, topoFaixa, cw, ch, caixa)
         var inicio = 0f
         Logotipos.foto(q.patrocinioLogo)?.let { logo ->
             val h = altura - 8f * s
@@ -192,6 +190,8 @@ class Marcador(private val emblema: Bitmap? = null) {
         texto.textScaleX = 1f
         texto.textAlign = Paint.Align.LEFT
         texto.color = Color.WHITE
+        // Sem fundo: a sombra mantém o texto branco legível sobre qualquer imagem
+        texto.setShadowLayer(3f * s, 0f, 1f * s, Color.argb(220, 0, 0, 0))
         val unidade = "$mensagem        •        "
         val passo = texto.measureText(unidade)
         if (passo > 0f) {
@@ -208,6 +208,7 @@ class Marcador(private val emblema: Bitmap? = null) {
             }
             canvas.restore()
         }
+        texto.clearShadowLayer()
         texto.textAlign = Paint.Align.CENTER
     }
 
