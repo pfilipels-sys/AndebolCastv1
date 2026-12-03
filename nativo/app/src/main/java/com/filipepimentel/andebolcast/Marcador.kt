@@ -167,6 +167,48 @@ class Marcador(private val emblema: Bitmap? = null) {
             val fundo = if (q.posicao.emBaixo) y - alturaExcl - px(16) else ch - deBaixo
             apresentar(canvas, cw, s, topo, fundo, it, q)
         }
+        if (q.patrocinioTexto.isNotBlank() || q.patrocinioLogo.isNotEmpty()) rodape(canvas, cw, ch, s, q)
+    }
+
+    /** Rodapé do patrocinador: faixa por baixo de tudo, com o logótipo fixo à esquerda e o texto a rolar. */
+    private fun rodape(canvas: Canvas, cw: Float, ch: Float, s: Float, q: Quadro) {
+        val altura = 34f * s
+        val topoFaixa = ch - altura
+        caixa.color = Color.argb(215, 15, 23, 42)
+        canvas.drawRect(0f, topoFaixa, cw, ch, caixa)
+        var inicio = 0f
+        Logotipos.foto(q.patrocinioLogo)?.let { logo ->
+            val h = altura - 8f * s
+            val w = h * logo.width / logo.height
+            val x0 = if (q.patrocinioTexto.isBlank()) (cw - w) / 2 else 10f * s
+            retangulo.set(x0, topoFaixa + 4f * s, x0 + w, ch - 4f * s)
+            canvas.drawBitmap(logo, null, retangulo, desenho)
+            inicio = x0 + w + 12f * s
+        }
+        val mensagem = q.patrocinioTexto.trim()
+        if (mensagem.isEmpty()) return
+        texto.typeface = negrito
+        texto.textSize = 16f * s
+        texto.textScaleX = 1f
+        texto.textAlign = Paint.Align.LEFT
+        texto.color = Color.WHITE
+        val unidade = "$mensagem        •        "
+        val passo = texto.measureText(unidade)
+        if (passo > 0f) {
+            val velocidade = 70f * s // pontos por segundo
+            val deslocamento = (System.nanoTime() / 1_000_000_000.0 * velocidade % passo).toFloat()
+            val m = texto.fontMetrics
+            val linha = ch - altura / 2 - (m.ascent + m.descent) / 2
+            canvas.save()
+            canvas.clipRect(inicio, topoFaixa, cw, ch)
+            var x = inicio - deslocamento
+            while (x < cw) {
+                canvas.drawText(unidade, x, linha, texto)
+                x += passo
+            }
+            canvas.restore()
+        }
+        texto.textAlign = Paint.Align.CENTER
     }
 
     /** Anuncia os jogadores: uma coluna de cada equipa, uma de cada lado, com a foto, o número e o nome. */

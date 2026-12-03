@@ -1,0 +1,36 @@
+package com.filipepimentel.andebolcast
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class MarcadorTest {
+    private fun desenhar(texto: String, logo: String = ""): Bitmap {
+        val b = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+        Marcador().desenhar(Canvas(b), 1280, 720, Jogo().quadro().copy(patrocinioTexto = texto, patrocinioLogo = logo))
+        return b
+    }
+
+    @Test
+    fun rodapeDoPatrocinadorPintaAFaixaDeBaixo() {
+        assertTrue(Color.alpha(desenhar("Patrocinador Exemplo").getPixel(1270, 716)) > 100)
+        assertEquals(0, Color.alpha(desenhar("").getPixel(1270, 716)))
+    }
+
+    @Test
+    fun rodapeComLogotipoMostraOLogotipoNaFaixa() {
+        val quadrado = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        val bytes = java.io.ByteArrayOutputStream().also { quadrado.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val logo = "data:image/png;base64," + android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP)
+        val b = desenhar("", logo)
+        // Sem texto, o logótipo fica ao centro da faixa
+        val p = b.getPixel(640, 700)
+        assertTrue(Color.red(p) > 200 && Color.green(p) < 60)
+    }
+}

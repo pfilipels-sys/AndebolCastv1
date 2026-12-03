@@ -25,9 +25,31 @@ class EcraOpcoes(
     /** Texto sobre o zoom desta câmara, ou null se a câmara não estiver ligada. */
     private val zoom: String?,
     private val mostrarCamaras: () -> Unit,
+    private val pedirLogoPatrocinio: () -> Unit,
     private val aoGuardar: (mudouCamara: Boolean) -> Unit,
     private val aoFechar: () -> Unit,
 ) {
+    private var logoDoPatrocinio = definicoes.patrocinioLogo
+    private var imagemPatrocinio: android.widget.ImageView? = null
+    private var estadoPatrocinio: TextView? = null
+
+    private fun desenharLogoPatrocinio() {
+        val imagem = Logotipos.foto(logoDoPatrocinio)
+        imagemPatrocinio?.setImageBitmap(imagem)
+        imagemPatrocinio?.visibility = if (imagem != null) View.VISIBLE else View.GONE
+    }
+
+    /** Resultado da escolha do logótipo do patrocinador; null se não foi possível ler a imagem. */
+    fun logoPatrocinio(novo: String?) {
+        if (novo == null) {
+            estadoPatrocinio?.text = "Não foi possível ler essa imagem. Experimente um PNG ou JPG."
+        } else {
+            estadoPatrocinio?.text = ""
+            logoDoPatrocinio = novo
+            desenharLogoPatrocinio()
+        }
+    }
+
     fun mostrar() {
         val contexto = atividade.temaDeJanela()
         val conteudo = LinearLayout(contexto).apply {
@@ -100,6 +122,19 @@ class EcraOpcoes(
             isChecked = ligada
             conteudo.addView(this)
         }
+        conteudo.addView(contexto.titulo("Rodapé do patrocinador"))
+        val patrocinioTexto = contexto.campo(definicoes.patrocinioTexto, "patrocinio-texto", 200, "Texto a rolar (vazio = só o logótipo)")
+            .apply { inputType = android.text.InputType.TYPE_CLASS_TEXT }
+        conteudo.addView(patrocinioTexto)
+        imagemPatrocinio = android.widget.ImageView(contexto).apply { tag = "patrocinio-logo-imagem" }
+        conteudo.addView(imagemPatrocinio, LinearLayout.LayoutParams(contexto.dp(120), contexto.dp(48)))
+        estadoPatrocinio = TextView(contexto).apply { setTextColor(0xFFFCA5A5.toInt()) }
+        conteudo.addView(contexto.linha(
+            contexto.botao("Logótipo do patrocinador", "patrocinio-logo") { if (!aGravar) pedirLogoPatrocinio() }.apply { isEnabled = !aGravar },
+            contexto.botao("Remover logótipo", "patrocinio-sem-logo") { logoDoPatrocinio = ""; desenharLogoPatrocinio() },
+        ))
+        conteudo.addView(estadoPatrocinio)
+        desenharLogoPatrocinio()
         conteudo.addView(contexto.titulo("Outras opções"))
         val emblema = escolha("Mostrar logótipo AndebolCast no marcador do vídeo", "emblema", jogo.mostrarEmblema)
         val destaques = escolha("Botão Destaque (10 s antes e 10 s depois)", "destaques-ligados", definicoes.destaques)
@@ -155,6 +190,8 @@ class EcraOpcoes(
                 jogo.mostrarEmblema = emblema.isChecked
                 definicoes.destaques = destaques.isChecked
                 definicoes.avisarVersoes = avisarVersoes.isChecked
+                definicoes.patrocinioTexto = patrocinioTexto.text.toString().trim()
+                definicoes.patrocinioLogo = logoDoPatrocinio
                 var mudouCamara = false
                 if (!aGravar) {
                     val novaQualidade = qualidade()

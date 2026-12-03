@@ -153,6 +153,13 @@ class MainActivity : ComponentActivity(), Acoes {
     private val escolherFoto =
         registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let(::lerFoto) }
 
+    private var opcoesAbertas: EcraOpcoes? = null
+
+    private val escolherLogoPatrocinio =
+        registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) opcoesAbertas?.logoPatrocinio(Logotipos.importar(this, uri))
+        }
+
     private val escolherFotoDoJogador =
         registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> ecraEquipas?.fotoDoJogador(uri) }
 
@@ -924,8 +931,9 @@ class MainActivity : ComponentActivity(), Acoes {
         val textoDoZoom = plano?.let {
             "Zoom: ${textoDeZoom(it.min)} a ${textoDeZoom(it.max)} (com dois dedos)"
         }
-        EcraOpcoes(
+        opcoesAbertas = EcraOpcoes(
             this, jogo, definicoes, gravador.aGravar, textoDoZoom, ::mostrarCamaras,
+            pedirLogoPatrocinio = { runCatching { escolherLogoPatrocinio.launch("image/*") } },
             aoGuardar = { mudouCamara ->
                 mudou()
                 if (mudouCamara && !gravador.aGravar) {
@@ -933,15 +941,18 @@ class MainActivity : ComponentActivity(), Acoes {
                     religarCamara()
                 }
             },
-            aoFechar = ::ecraInteiro,
-        ).mostrar()
+            aoFechar = {
+                opcoesAbertas = null
+                ecraInteiro()
+            },
+        ).also { it.mostrar() }
     }
 
     // ---------- Estado ----------
 
     /** Atualiza o marcador do vídeo, os botões e o comando remoto. */
     private fun atualizar() {
-        sobreposicao.quadro = jogo.quadro().copy(apresentacao = apresentacao)
+        sobreposicao.quadro = jogo.quadro().copy(apresentacao = apresentacao, patrocinioTexto = definicoes.patrocinioTexto, patrocinioLogo = definicoes.patrocinioLogo)
         val e = ecra
         e.apresentar(apresentacao != null)
         e.botaoTempo.text = if (jogo.aContar) "⏸" else "▶"
