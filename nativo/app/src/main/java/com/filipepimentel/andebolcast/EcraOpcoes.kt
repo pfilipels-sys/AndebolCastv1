@@ -103,6 +103,10 @@ class EcraOpcoes(
         conteudo.addView(contexto.titulo("Outras opções"))
         val emblema = escolha("Mostrar logótipo AndebolCast no marcador do vídeo", "emblema", jogo.mostrarEmblema)
         val destaques = escolha("Botão Destaque (10 s antes e 10 s depois)", "destaques-ligados", definicoes.destaques)
+        conteudo.addView(contexto.titulo("Rodapé rolante (patrocinador)"))
+        val patrocinio = contexto.campo(definicoes.patrocinio, "patrocinio", 200, "Texto do patrocinador (vazio = sem rodapé)")
+            .apply { inputType = android.text.InputType.TYPE_CLASS_TEXT }
+        conteudo.addView(patrocinio)
         val avisarVersoes = escolha("Avisar quando houver uma versão nova para descarregar", "avisar-versoes", definicoes.avisarVersoes)
 
         zoom?.let { texto ->
@@ -155,6 +159,7 @@ class EcraOpcoes(
                 jogo.mostrarEmblema = emblema.isChecked
                 definicoes.destaques = destaques.isChecked
                 definicoes.avisarVersoes = avisarVersoes.isChecked
+                definicoes.patrocinio = patrocinio.text.toString().trim()
                 var mudouCamara = false
                 if (!aGravar) {
                     val novaQualidade = qualidade()

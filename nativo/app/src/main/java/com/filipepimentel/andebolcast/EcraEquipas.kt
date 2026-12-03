@@ -47,6 +47,7 @@ class EcraEquipas(
     private val pedirImportacao: () -> Unit,
     private val pedirFoto: (Boolean) -> Unit,
     private val pedirFotoDoJogador: () -> Unit,
+    private val pedirEquipaPorImagem: (Boolean) -> Unit = {},
     private val aoFechar: () -> Unit,
 ) {
     private val contexto = atividade.temaDeJanela()
@@ -72,7 +73,12 @@ class EcraEquipas(
         }
         val formulario = coluna().apply {
             addView(tituloFormulario)
-            addView(contexto.botao("🔎 Procurar equipa na web", "equipa-web") { EcraPesquisaEquipa(atividade, ::equipaEncontrada).mostrar() }, contexto.margens(MATCH_PARENT))
+            addView(contexto.titulo("Importar nome e logótipo"))
+            addView(contexto.linha(
+                contexto.botao("📷 Foto", "equipa-foto") { pedirEquipaPorImagem(true) },
+                contexto.botao("🖼 Imagem", "equipa-imagem") { pedirEquipaPorImagem(false) },
+                contexto.botao("🔎 Web", "equipa-web") { EcraPesquisaEquipa(atividade, ::equipaEncontrada).mostrar() },
+            ))
             addView(sigla)
             addView(nome)
             addView(contexto.titulo("Cor"))
@@ -146,6 +152,27 @@ class EcraEquipas(
             estadoFormulario.text = ""
             mostrarLogo(novo)
         }
+    }
+
+    fun aLerEquipa() {
+        estadoFormulario.setTextColor(0xFFFCD34D.toInt())
+        estadoFormulario.text = "A ler o nome e o logótipo…"
+    }
+
+    /** Resultado da leitura de uma imagem de equipa: preenche o nome e o logótipo e deixa a sigla em branco. */
+    fun equipaLida(lida: LeitorFoto.EquipaImagem?) {
+        if (lida == null) {
+            estadoFormulario.setTextColor(0xFFFCA5A5.toInt())
+            estadoFormulario.text = "Não foi possível ler essa imagem. Experimente um PNG ou JPG."
+            return
+        }
+        if (lida.nome.isEmpty() && lida.logo.isEmpty()) {
+            estadoFormulario.setTextColor(0xFFFCA5A5.toInt())
+            estadoFormulario.text = "Não encontrei nome nem logótipo. Preencha à mão ou use a pesquisa na web."
+            return
+        }
+        equipaEncontrada(lida.nome, lida.logo)
+        if (lida.nome.isEmpty()) estadoFormulario.text = "Logótipo lido, mas não encontrei o nome. Preencha a sigla e o nome."
     }
 
     /** Equipa escolhida na pesquisa: preenche o nome e o logótipo e deixa a sigla em branco. */

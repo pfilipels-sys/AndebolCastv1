@@ -13,6 +13,7 @@ data class Definicoes(
     var proporcao: Proporcao = Proporcao.AUTOMATICA,
     var destaques: Boolean = true,
     var avisarVersoes: Boolean = true,
+    var patrocinio: String = "",
 )
 
 /** Guarda o jogo e as opções no telemóvel. */
@@ -36,6 +37,7 @@ class Memoria(contexto: Context) {
         e.putString("proporcao", definicoes.proporcao.name)
         e.putBoolean("destaques", definicoes.destaques)
         e.putBoolean("avisar-versoes", definicoes.avisarVersoes)
+        e.putString("patrocinio", definicoes.patrocinio)
         e.apply()
     }
 
@@ -60,6 +62,7 @@ class Memoria(contexto: Context) {
                 ?: Proporcao.AUTOMATICA,
             destaques = dados.getBoolean("destaques", true),
             avisarVersoes = dados.getBoolean("avisar-versoes", true),
+            patrocinio = dados.getString("patrocinio", "").orEmpty(),
         )
     }
 }

@@ -156,6 +156,21 @@ class MainActivity : ComponentActivity(), Acoes {
     private val escolherFotoDoJogador =
         registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> ecraEquipas?.fotoDoJogador(uri) }
 
+    private var equipaPedida: Uri? = null
+
+    private val tirarFotoDaEquipa =
+        registerForActivityResult(ActivityResultContracts.TakePicture()) { tirada ->
+            equipaPedida?.takeIf { tirada }?.let(::lerEquipa)
+        }
+
+    private val escolherImagemDaEquipa =
+        registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let(::lerEquipa) }
+
+    private fun lerEquipa(imagem: Uri) {
+        ecraEquipas?.aLerEquipa()
+        LeitorFoto.lerEquipa(this, imagem) { ecraEquipas?.equipaLida(it) }
+    }
+
     private fun lerFoto(foto: Uri) {
         ecraEquipas?.aLerFoto()
         LeitorFoto.ler(this, foto) { ecraEquipas?.fotoLida(it) }
@@ -813,6 +828,18 @@ class MainActivity : ComponentActivity(), Acoes {
                 }
             },
             pedirFotoDoJogador = { comFicheiros { escolherFotoDoJogador.launch("image/*") } },
+            pedirEquipaPorImagem = { tirar ->
+                comFicheiros {
+                    if (tirar) {
+                        val pasta = File(cacheDir, "fotos").apply { mkdirs() }
+                        val uri = FileProvider.getUriForFile(this, "$packageName.fotos", File(pasta, "equipa.jpg"))
+                        equipaPedida = uri
+                        tirarFotoDaEquipa.launch(uri)
+                    } else {
+                        escolherImagemDaEquipa.launch("image/*")
+                    }
+                }
+            },
             aoFechar = {
                 ecraEquipas = null
                 ecraInteiro()
@@ -941,7 +968,7 @@ class MainActivity : ComponentActivity(), Acoes {
 
     /** Atualiza o marcador do vídeo, os botões e o comando remoto. */
     private fun atualizar() {
-        sobreposicao.quadro = jogo.quadro().copy(apresentacao = apresentacao)
+        sobreposicao.quadro = jogo.quadro().copy(apresentacao = apresentacao, patrocinio = definicoes.patrocinio)
         val e = ecra
         e.apresentar(apresentacao != null)
         e.botaoTempo.text = if (jogo.aContar) "⏸" else "▶"
