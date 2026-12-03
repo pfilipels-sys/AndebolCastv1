@@ -112,23 +112,12 @@ class EcraEquipas(
         }
         val listagem = coluna().apply { pôr(caixa { addView(linhas) }) }
 
-        val deitado = atividade.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val corpo: View = if (deitado) {
-            LinearLayout(contexto).apply {
-                for (parte in listOf(listagem, formulario)) {
-                    addView(
-                        ScrollView(contexto).apply { addView(pagina().apply { addView(parte) }) },
-                        LinearLayout.LayoutParams(0, MATCH_PARENT, 1f),
-                    )
-                }
-            }
-        } else {
-            ScrollView(contexto).apply {
-                addView(pagina().apply {
-                    addView(listagem)
-                    addView(formulario)
-                })
-            }
+        // Uma só coluna, também com o telemóvel deitado, para as caixas terem a largura das do menu de opções
+        val corpo: View = ScrollView(contexto).apply {
+            addView(pagina().apply {
+                addView(listagem)
+                addView(formulario)
+            })
         }
         val cabecalho = LinearLayout(contexto).apply {
             gravity = Gravity.CENTER_VERTICAL
