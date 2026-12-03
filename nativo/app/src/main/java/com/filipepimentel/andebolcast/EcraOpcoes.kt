@@ -140,6 +140,22 @@ class EcraOpcoes(
         val destaques = escolha("Botão Destaque (10 s antes e 10 s depois)", "destaques-ligados", definicoes.destaques)
         val avisarVersoes = escolha("Avisar quando houver uma versão nova para descarregar", "avisar-versoes", definicoes.avisarVersoes)
 
+        val textoTransparencia = TextView(contexto).apply { setPadding(0, contexto.dp(12), 0, 0) }
+        val transparencia = android.widget.SeekBar(contexto).apply {
+            tag = "transparencia-botoes"
+            max = 100
+            progress = definicoes.transparenciaBotoes
+            fun mostrar() { textoTransparencia.text = "Transparência dos botões: $progress%" }
+            mostrar()
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: android.widget.SeekBar?, p: Int, deUtilizador: Boolean) = mostrar()
+                override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
+                override fun onStopTrackingTouch(s: android.widget.SeekBar?) {}
+            })
+        }
+        conteudo.addView(textoTransparencia)
+        conteudo.addView(transparencia)
+
         zoom?.let { texto ->
             conteudo.addView(TextView(contexto).apply {
                 text = texto
@@ -190,6 +206,7 @@ class EcraOpcoes(
                 jogo.mostrarEmblema = emblema.isChecked
                 definicoes.destaques = destaques.isChecked
                 definicoes.avisarVersoes = avisarVersoes.isChecked
+                definicoes.transparenciaBotoes = transparencia.progress
                 definicoes.patrocinioTexto = patrocinioTexto.text.toString().trim()
                 definicoes.patrocinioLogo = logoDoPatrocinio
                 var mudouCamara = false

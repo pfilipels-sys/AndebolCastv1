@@ -1000,7 +1000,7 @@ class MainActivity : ComponentActivity(), Acoes {
         }
         e.mostrarExclusoes(Lado.CASA, jogo.casa.exclusoes)
         e.mostrarExclusoes(Lado.FORA, jogo.fora.exclusoes)
-        e.suavizar()
+        e.suavizar(definicoes.transparenciaBotoes)
 
         comando.publicar(
             Protocolo.estado(

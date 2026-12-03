@@ -15,7 +15,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
 /** 70% da opacidade normal (de 0 a 255). */
-const val OPACIDADE_DOS_BOTOES = 77
+/** Transparência por defeito do fundo dos botões, em %. */
+const val TRANSPARENCIA_DOS_BOTOES = 70
 
 /** O que os botões do ecrã principal pedem à aplicação. */
 interface Acoes {
@@ -183,9 +184,9 @@ class Ecra(private val contexto: Context, val deitado: Boolean, private val acoe
      * Deixa o fundo dos botões com 70% de transparência, para se ver o jogo por trás; o texto
      * fica como está. Chama-se depois de os pintar, porque pintar cria um fundo novo.
      */
-    fun suavizar(vista: View = comandos) {
-        vista.background?.alpha = OPACIDADE_DOS_BOTOES
-        if (vista is ViewGroup) for (i in 0 until vista.childCount) suavizar(vista.getChildAt(i))
+    fun suavizar(transparencia: Int, vista: View = comandos) {
+        vista.background?.alpha = ((100 - transparencia.coerceIn(0, 100)) * 255 / 100.0).toInt()
+        if (vista is ViewGroup) for (i in 0 until vista.childCount) suavizar(transparencia, vista.getChildAt(i))
     }
 
     private var comandosVisiveis = true
