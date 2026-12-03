@@ -66,12 +66,6 @@ class Abertura(contexto: Context, deitado: Boolean) : FrameLayout(contexto) {
         val ladoIcone = (menor * 0.17f).coerceIn(56f, 84f).toInt()
         val icone = ImageView(contexto).apply {
             setImageResource(R.drawable.icone_redondo)
-            val folga = contexto.dp(3)
-            setPadding(folga, folga, folga, folga)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(AZUL)
-            }
         }
         // Nome da app desenhado (maiúsculas em duas linhas, com o E em três barras)
         val nome = ImageView(contexto).apply {
