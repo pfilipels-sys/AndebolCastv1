@@ -15,7 +15,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
 /** 70% da opacidade normal (de 0 a 255). */
-const val OPACIDADE_DOS_BOTOES = 128
+const val OPACIDADE_DOS_BOTOES = 179
 
 /** O que os botões do ecrã principal pedem à aplicação. */
 interface Acoes {

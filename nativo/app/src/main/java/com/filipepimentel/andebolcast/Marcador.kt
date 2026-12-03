@@ -167,36 +167,6 @@ class Marcador(private val emblema: Bitmap? = null) {
             val fundo = if (q.posicao.emBaixo) y - alturaExcl - px(16) else ch - deBaixo
             apresentar(canvas, cw, s, topo, fundo, it, q)
         }
-        if (q.patrocinio.isNotBlank()) rodape(canvas, cw, ch, s, q.patrocinio.trim())
-    }
-
-    /** Rodapé rolante do patrocinador: uma faixa por baixo de tudo com o texto a passar da direita para a esquerda. */
-    private fun rodape(canvas: Canvas, cw: Float, ch: Float, s: Float, mensagem: String) {
-        val altura = 26f * s
-        caixa.color = Color.argb(200, 15, 23, 42)
-        canvas.drawRect(0f, ch - altura, cw, ch, caixa)
-        texto.typeface = negrito
-        texto.textSize = 15f * s
-        texto.textScaleX = 1f
-        texto.textAlign = Paint.Align.LEFT
-        texto.color = Color.WHITE
-        val unidade = "$mensagem      •      "
-        val passo = texto.measureText(unidade)
-        if (passo > 0f) {
-            val velocidade = 70f * s // pontos por segundo
-            val deslocamento = (System.nanoTime() / 1_000_000_000.0 * velocidade % passo).toFloat()
-            val m = texto.fontMetrics
-            val linha = ch - altura / 2 - (m.ascent + m.descent) / 2
-            canvas.save()
-            canvas.clipRect(0f, ch - altura, cw, ch)
-            var x = -deslocamento
-            while (x < cw) {
-                canvas.drawText(unidade, x, linha, texto)
-                x += passo
-            }
-            canvas.restore()
-        }
-        texto.textAlign = Paint.Align.CENTER
     }
 
     /** Anuncia os jogadores: uma coluna de cada equipa, uma de cada lado, com a foto, o número e o nome. */

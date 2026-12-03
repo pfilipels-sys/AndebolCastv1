@@ -30,8 +30,6 @@ data class Quadro(
     val mostrarEmblema: Boolean = true,
     /** Jogadores a anunciar ao lado do vídeo, até o jogo começar. */
     val apresentacao: Apresentacao? = null,
-    /** Texto do rodapé rolante do patrocinador (vazio = sem rodapé). */
-    val patrocinio: String = "",
 )
 
 /** Os jogadores de cada equipa, mostrados ao lado quando começa a gravação da 1.ª parte. */
