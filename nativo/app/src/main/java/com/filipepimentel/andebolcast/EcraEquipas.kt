@@ -144,7 +144,7 @@ class EcraEquipas(
             setContentView(LinearLayout(contexto).apply {
                 orientation = LinearLayout.VERTICAL
                 fitsSystemWindows = true
-                setBackgroundColor(0xFF090D16.toInt())
+                setBackgroundColor(contexto.fundoDeJanela())
                 addView(cabecalho)
                 addView(corpo, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             })

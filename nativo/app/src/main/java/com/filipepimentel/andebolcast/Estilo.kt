@@ -106,6 +106,12 @@ fun Context.coluna(alinhamento: Int, vararg filhos: View) = LinearLayout(this).a
 /** Aspeto das janelas de opções. */
 fun Context.temaDeJanela() = ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)
 
+/** Cor de fundo das janelas de opções (a do tema), para outras janelas ficarem iguais. */
+fun Context.fundoDeJanela(): Int {
+    val v = android.util.TypedValue()
+    return if (theme.resolveAttribute(android.R.attr.colorBackgroundFloating, v, true) && v.type >= android.util.TypedValue.TYPE_FIRST_COLOR_INT && v.type <= android.util.TypedValue.TYPE_LAST_COLOR_INT) v.data else 0xFF303030.toInt()
+}
+
 fun Context.titulo(texto: String) = TextView(this).apply {
     text = texto
     setTextColor(AMARELO)
