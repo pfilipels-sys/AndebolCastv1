@@ -1,6 +1,7 @@
 package com.filipepimentel.andebolcast
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.Dialog
 import android.content.Context
 import android.content.res.Configuration
@@ -66,10 +67,9 @@ class EcraEquipas(
     private var janela: Dialog? = null
 
     fun mostrar() {
-        fun coluna() = LinearLayout(contexto).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(contexto.dp(10), contexto.dp(4), contexto.dp(10), contexto.dp(10))
-        }
+        // Mesmas medidas do menu de opções: 14 dp dos lados e caixas com 6 dp de margem
+        fun coluna() = LinearLayout(contexto).apply { orientation = LinearLayout.VERTICAL }
+        fun pagina() = coluna().apply { setPadding(contexto.dp(14), contexto.dp(8), contexto.dp(14), contexto.dp(8)) }
         /** Caixa de cantos arredondados que agrupa uma parte do ecrã. */
         fun caixa(bloco: LinearLayout.() -> Unit) = LinearLayout(contexto).apply {
             orientation = LinearLayout.VERTICAL
@@ -117,14 +117,14 @@ class EcraEquipas(
             LinearLayout(contexto).apply {
                 for (parte in listOf(listagem, formulario)) {
                     addView(
-                        ScrollView(contexto).apply { addView(parte) },
+                        ScrollView(contexto).apply { addView(pagina().apply { addView(parte) }) },
                         LinearLayout.LayoutParams(0, MATCH_PARENT, 1f),
                     )
                 }
             }
         } else {
             ScrollView(contexto).apply {
-                addView(coluna().apply {
+                addView(pagina().apply {
                     addView(listagem)
                     addView(formulario)
                 })
@@ -140,19 +140,19 @@ class EcraEquipas(
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(contexto.botao("✕", "equipas-fechar") { janela?.dismiss() })
         }
-        janela = Dialog(atividade, android.R.style.Theme_Material_NoActionBar).apply {
-            setContentView(LinearLayout(contexto).apply {
-                orientation = LinearLayout.VERTICAL
-                fitsSystemWindows = true
-                setBackgroundColor(contexto.fundoDeJanela())
-                addView(cabecalho)
-                addView(corpo, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            })
-            window?.setLayout(MATCH_PARENT, MATCH_PARENT)
-            window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            setOnDismissListener { aoFechar() }
-            show()
+        // Mesma janela do menu de opções (AlertDialog), para as caixas terem as mesmas dimensões e cores
+        val conteudoJanela = LinearLayout(contexto).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(cabecalho)
+            addView(corpo, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
+        janela = AlertDialog.Builder(contexto)
+            .setView(conteudoJanela)
+            .setOnDismissListener { aoFechar() }
+            .create().apply {
+                window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+                show()
+            }
         limparFormulario()
         desenharLista()
     }

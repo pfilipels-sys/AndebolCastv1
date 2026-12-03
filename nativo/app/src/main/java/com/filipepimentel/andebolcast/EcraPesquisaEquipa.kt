@@ -57,30 +57,57 @@ class EcraPesquisaEquipa(
         vista = web
         val barra = LinearLayout(contexto).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(contexto.dp(14), contexto.dp(6), contexto.dp(14), contexto.dp(2))
             addView(termo, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(contexto.botao("🔎", "web-procurar", AZUL) { procurar() })
+        }
+        estado.setPadding(0, contexto.dp(2), 0, contexto.dp(2))
+        estado.text = "Escreva o nome da equipa e procure. Depois mantenha o dedo carregado sobre o emblema certo."
+        // Mesmas medidas e cores do menu de opções: 14 dp dos lados, caixas de cantos arredondados com 6 dp de margem
+        fun caixa(vararg partes: android.view.View) = LinearLayout(contexto).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(contexto.dp(14), contexto.dp(4), contexto.dp(14), contexto.dp(12))
+            pintar(0xFF111827.toInt(), 16)
+            partes.forEach { addView(it) }
+        }
+        val altura = (atividade.resources.displayMetrics.heightPixels * 0.6f).toInt()
+        val caixaWeb = LinearLayout(contexto).apply {
+            pintar(0xFF111827.toInt(), 16)
+            clipToOutline = true
+            setPadding(contexto.dp(2), contexto.dp(2), contexto.dp(2), contexto.dp(2))
+            addView(web, LinearLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+        val cabecalho = LinearLayout(contexto).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(contexto.dp(16), contexto.dp(8), contexto.dp(16), contexto.dp(4))
+            addView(TextView(contexto).apply {
+                text = "🔎 Procurar equipa na web"
+                textSize = 18f
+                setTextColor(Color.WHITE)
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(contexto.botao("✕", "web-fechar") { janela?.dismiss() })
         }
-        estado.text = "Escreva o nome da equipa e procure. Depois mantenha o dedo carregado sobre o emblema certo."
-        janela = Dialog(atividade, android.R.style.Theme_Material_NoActionBar).apply {
-            setContentView(LinearLayout(contexto).apply {
+        val margem = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(0, contexto.dp(6), 0, contexto.dp(6)) }
+        val pagina = LinearLayout(contexto).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(contexto.dp(14), contexto.dp(8), contexto.dp(14), contexto.dp(8))
+            addView(caixa(barra, estado), margem)
+            addView(caixaWeb, LinearLayout.LayoutParams(MATCH_PARENT, altura).apply { setMargins(0, contexto.dp(6), 0, contexto.dp(6)) })
+        }
+        janela = android.app.AlertDialog.Builder(contexto)
+            .setView(LinearLayout(contexto).apply {
                 orientation = LinearLayout.VERTICAL
-                fitsSystemWindows = true
-                setBackgroundColor(0xFF090D16.toInt())
-                addView(barra)
-                addView(estado)
-                addView(web, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+                addView(cabecalho)
+                addView(pagina)
             })
-            window?.setLayout(MATCH_PARENT, MATCH_PARENT)
-            window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            setOnDismissListener {
+            .setOnDismissListener {
                 web.stopLoading()
                 web.destroy()
                 vista = null
             }
-            show()
-        }
+            .create().apply {
+                window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+                show()
+            }
     }
 
     private fun procurar() {
