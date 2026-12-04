@@ -155,6 +155,7 @@ class EcraOpcoes(
         conteudo.addView(contexto.titulo("Outras opções"))
         val emblema = escolha("Mostrar logótipo AndebolCast no marcador do vídeo", "emblema", jogo.mostrarEmblema)
         val destaques = escolha("Botão Destaque (10 s antes e 10 s depois)", "destaques-ligados", definicoes.destaques)
+        val marcaGolo = escolha("Marca de água no vídeo durante 2 s quando há golo", "marca-golo", definicoes.marcaGolo)
         val avisarVersoes = escolha("Avisar quando houver uma versão nova para descarregar", "avisar-versoes", definicoes.avisarVersoes)
 
         caixa()
@@ -225,6 +226,7 @@ class EcraOpcoes(
                 jogo.mostrarEmblema = emblema.isChecked
                 definicoes.destaques = destaques.isChecked
                 definicoes.avisarVersoes = avisarVersoes.isChecked
+                definicoes.marcaGolo = marcaGolo.isChecked
                 definicoes.transparenciaBotoes = transparencia.progress
                 definicoes.patrocinioTexto = patrocinioTexto.text.toString().trim()
                 definicoes.patrocinioLogo = logoDoPatrocinio

@@ -13,8 +13,11 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+/** Duração da marca de água do golo. */
+const val DURACAO_MARCA_MS = 2000L
+
 /** Desenha o marcador numa imagem com [largura] x [altura] pontos, já na posição direita. */
-class Marcador(private val emblema: Bitmap? = null) {
+class Marcador(private val emblema: Bitmap? = null, private val marca: Bitmap? = null) {
     private val caixa = Paint(Paint.ANTI_ALIAS_FLAG)
     private val texto = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val retangulo = RectF()
@@ -35,6 +38,8 @@ class Marcador(private val emblema: Bitmap? = null) {
         val base = min(cw, ch) / 720f
         val s = base * max(0.72f, min(1.5f, cw / base / 920f))
         fun px(v: Int) = (v * s).roundToInt().toFloat()
+
+        marcaDeAgua(canvas, cw, ch, q)
 
         val alturaCaixa = px(44)
         texto.typeface = negrito
@@ -168,6 +173,28 @@ class Marcador(private val emblema: Bitmap? = null) {
             apresentar(canvas, cw, s, topo, fundo, it, q)
         }
         if (q.patrocinioTexto.isNotBlank() || q.patrocinioLogo.isNotEmpty()) rodape(canvas, cw, ch, s, q)
+    }
+
+    /** Marca de água do golo: 2 s, à esquerda se for da casa e espelhada à direita se for do adversário. */
+    private fun marcaDeAgua(canvas: Canvas, cw: Float, ch: Float, q: Quadro) {
+        val m = q.marcaGolo ?: return
+        val imagem = marca ?: return
+        val t = android.os.SystemClock.elapsedRealtime() - m.inicioMs
+        if (t < 0 || t >= DURACAO_MARCA_MS) return
+        val opacidade = min(1f, min(t / 250f, (DURACAO_MARCA_MS - t) / 400f))
+        val h = ch * 0.85f
+        val w = h * imagem.width / imagem.height
+        desenho.alpha = (255 * opacidade).roundToInt()
+        canvas.save()
+        if (m.lado == Lado.CASA) {
+            retangulo.set(0f, ch - h, w, ch)
+        } else {
+            canvas.scale(-1f, 1f, cw / 2f, 0f) // espelha em torno do centro: fica à direita, virada ao contrário
+            retangulo.set(0f, ch - h, w, ch)
+        }
+        canvas.drawBitmap(imagem, null, retangulo, desenho)
+        canvas.restore()
+        desenho.alpha = 255
     }
 
     /** Rodapé do patrocinador: faixa por baixo de tudo, com o logótipo fixo à esquerda e o texto a rolar. */

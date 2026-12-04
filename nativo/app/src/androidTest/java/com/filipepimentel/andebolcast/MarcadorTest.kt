@@ -39,4 +39,23 @@ class MarcadorTest {
         val p = b.getPixel(640, 700)
         assertTrue(Color.red(p) > 200 && Color.green(p) < 60)
     }
+
+    private fun comMarca(lado: Lado, haMs: Long): Bitmap {
+        val marca = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLACK) }
+        val b = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+        val inicio = android.os.SystemClock.elapsedRealtime() - haMs
+        Marcador(null, marca).desenhar(Canvas(b), 1280, 720, Jogo().quadro().copy(marcaGolo = MarcaGolo(lado, inicio)))
+        return b
+    }
+
+    @Test
+    fun marcaDeAguaDoGoloFicaDoLadoDaEquipaEDesapareceAosDoisSegundos() {
+        val casa = comMarca(Lado.CASA, 1000)
+        assertTrue(Color.alpha(casa.getPixel(100, 600)) > 100)
+        assertEquals(0, Color.alpha(casa.getPixel(1180, 600)))
+        val fora = comMarca(Lado.FORA, 1000)
+        assertTrue(Color.alpha(fora.getPixel(1180, 600)) > 100)
+        assertEquals(0, Color.alpha(fora.getPixel(100, 600)))
+        assertEquals(0, Color.alpha(comMarca(Lado.CASA, 2500).getPixel(100, 600)))
+    }
 }

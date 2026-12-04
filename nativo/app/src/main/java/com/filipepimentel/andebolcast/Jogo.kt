@@ -33,7 +33,12 @@ data class Quadro(
     /** Rodapé do patrocinador: texto a rolar e logótipo ao lado (vazios = sem rodapé). */
     val patrocinioTexto: String = "",
     val patrocinioLogo: String = "",
+    /** Último golo marcado, para a marca de água de 2 s (null = sem marca). */
+    val marcaGolo: MarcaGolo? = null,
 )
+
+/** Lado do golo e instante (SystemClock.elapsedRealtime, em ms) em que foi marcado. */
+data class MarcaGolo(val lado: Lado, val inicioMs: Long)
 
 /** Os jogadores de cada equipa, mostrados ao lado quando começa a gravação da 1.ª parte. */
 data class Apresentacao(val casa: List<Jogador>, val fora: List<Jogador>)

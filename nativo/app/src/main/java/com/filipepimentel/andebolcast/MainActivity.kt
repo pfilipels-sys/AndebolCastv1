@@ -220,7 +220,7 @@ class MainActivity : ComponentActivity(), Acoes {
         destaques = Destaques(applicationContext)
         gravador = Gravador(applicationContext)
         val emblema = BitmapFactory.decodeResource(resources, R.drawable.emblema)
-        sobreposicao = Sobreposicao(jogo.quadro(), Logotipos.recortar(emblema))
+        sobreposicao = Sobreposicao(jogo.quadro(), Logotipos.recortar(emblema), BitmapFactory.decodeResource(resources, R.drawable.marca_golo))
 
         raiz = FrameLayout(this)
         palco = FrameLayout(this)
@@ -884,6 +884,7 @@ class MainActivity : ComponentActivity(), Acoes {
 
     override fun golo(lado: Lado, diferenca: Int) {
         jogo.golo(lado, diferenca)
+        if (diferenca > 0) marcaGolo = MarcaGolo(lado, SystemClock.elapsedRealtime())
         mudou()
     }
 
@@ -952,7 +953,8 @@ class MainActivity : ComponentActivity(), Acoes {
 
     /** Atualiza o marcador do vídeo, os botões e o comando remoto. */
     private fun atualizar() {
-        sobreposicao.quadro = jogo.quadro().copy(apresentacao = apresentacao, patrocinioTexto = definicoes.patrocinioTexto, patrocinioLogo = definicoes.patrocinioLogo)
+        sobreposicao.quadro = jogo.quadro().copy(apresentacao = apresentacao, patrocinioTexto = definicoes.patrocinioTexto, patrocinioLogo = definicoes.patrocinioLogo,
+            marcaGolo = if (definicoes.marcaGolo) marcaGolo else null)
         val e = ecra
         e.apresentar(apresentacao != null)
         e.botaoTempo.text = if (jogo.aContar) "⏸" else "▶"
@@ -1008,6 +1010,9 @@ class MainActivity : ComponentActivity(), Acoes {
             ),
         )
     }
+
+    /** Último golo, para a marca de água. */
+    private var marcaGolo: MarcaGolo? = null
 
     private fun mudou() {
         atualizar()

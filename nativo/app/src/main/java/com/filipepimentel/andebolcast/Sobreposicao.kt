@@ -12,9 +12,9 @@ import androidx.camera.effects.Frame
 import androidx.camera.effects.OverlayEffect
 
 /** Junta o marcador a cada imagem da câmara, tanto no ecrã como no vídeo gravado. */
-class Sobreposicao(@Volatile var quadro: Quadro, emblema: Bitmap? = null) {
+class Sobreposicao(@Volatile var quadro: Quadro, emblema: Bitmap? = null, marca: Bitmap? = null) {
     private val linha = HandlerThread("marcador").apply { start() }
-    private val marcador = Marcador(emblema)
+    private val marcador = Marcador(emblema, marca)
     private val matriz = Matrix()
 
     private var efeito: OverlayEffect? = null
