@@ -182,7 +182,7 @@ class Marcador(private val emblema: Bitmap? = null, private val marca: Bitmap? =
         val t = android.os.SystemClock.elapsedRealtime() - m.inicioMs
         if (t < 0 || t >= DURACAO_MARCA_MS) return
         val opacidade = min(1f, min(t / 250f, (DURACAO_MARCA_MS - t) / 400f))
-        val h = ch * 0.85f
+        val h = ch * 0.425f
         val w = h * imagem.width / imagem.height
         desenho.alpha = (255 * opacidade).roundToInt()
         canvas.save()
