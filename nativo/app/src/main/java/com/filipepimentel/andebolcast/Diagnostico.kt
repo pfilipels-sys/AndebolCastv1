@@ -67,7 +67,8 @@ object Diagnostico {
                         android.app.ApplicationExitInfo.REASON_SIGNALED -> "terminada pelo sistema"
                         android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "uso excessivo de recursos"
                         android.app.ApplicationExitInfo.REASON_USER_REQUESTED, android.app.ApplicationExitInfo.REASON_USER_STOPPED,
-                        android.app.ApplicationExitInfo.REASON_EXIT_SELF, android.app.ApplicationExitInfo.REASON_DEPENDENCY_DIED -> null
+                        android.app.ApplicationExitInfo.REASON_EXIT_SELF, android.app.ApplicationExitInfo.REASON_DEPENDENCY_DIED,
+                        android.app.ApplicationExitInfo.REASON_PACKAGE_UPDATED, android.app.ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE -> null
                         else -> "outro (${ultima.reason})"
                     }
                     if (motivo != null) partes += "Android: $motivo. ${ultima.description.orEmpty()}"
