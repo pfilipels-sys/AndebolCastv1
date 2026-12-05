@@ -89,20 +89,23 @@ class Ecra(private val contexto: Context, val deitado: Boolean, private val acoe
             insets
         }
 
-        // Em cima, à direita: duas filas, para não tapar o marcador
-        val topo = contexto.coluna(
-            Gravity.END,
-            contexto.linha(botaoComando, botaoEquipas, botaoOpcoes, botaoSom),
-            contexto.linha(textoZoom, botaoParte, botaoDestaques, botaoDestaque),
-        )
-        comandos.addView(topo, no(Gravity.TOP or Gravity.END))
-
         val blocoCasa = equipa(Lado.CASA)
         val blocoFora = equipa(Lado.FORA)
         val reiniciar = contexto.botao("↺", "reiniciar") { acoes.reiniciarTempo() }
         val olho = contexto.botao("👁", "olho") { acoes.mostrarOuEsconder() }
-        // Numa só linha, para não tapar o marcador quando está em baixo
-        val centro = contexto.linha(reiniciar, botaoGravar, botaoTempo, olho)
+        // Em baixo, ao centro, só gravar e tempo
+        val centro = contexto.linha(botaoGravar, botaoTempo)
+
+        // Em cima: ferramentas à esquerda, jogo à direita (o 👁 fica sempre visível para voltar a mostrar tudo)
+        val ferramentas = contexto.linha(botaoComando, botaoEquipas, botaoOpcoes, botaoSom, textoZoom)
+        val jogoCima = contexto.linha(botaoParte, botaoDestaques, botaoDestaque, reiniciar, olho)
+        if (deitado) {
+            comandos.addView(ferramentas, no(Gravity.TOP or Gravity.START))
+            comandos.addView(jogoCima, no(Gravity.TOP or Gravity.END))
+        } else {
+            // Ao alto não cabem lado a lado: duas filas, alinhadas à direita
+            comandos.addView(contexto.coluna(Gravity.END, ferramentas, jogoCima), no(Gravity.TOP or Gravity.END))
+        }
 
         if (deitado) {
             comandos.addView(blocoCasa, no(Gravity.BOTTOM or Gravity.START))
@@ -125,7 +128,7 @@ class Ecra(private val contexto: Context, val deitado: Boolean, private val acoe
                 },
             )
         }
-        escondiveis.addAll(listOf(topo, blocoCasa, blocoFora, botaoGravar, botaoTempo, reiniciar))
+        escondiveis.addAll(listOf(ferramentas, botaoParte, botaoDestaques, botaoDestaque, reiniciar, blocoCasa, blocoFora, botaoGravar, botaoTempo))
         raiz.addView(
             aviso,
             FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER).apply {
