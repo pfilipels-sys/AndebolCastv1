@@ -264,14 +264,24 @@ class EcraEquipas(
                     usar(e, onde)
                     desenharLista()
                 }
-            val botoes = contexto.linha(
-                escolher("Casa", "casa", jogo.casa),
-                escolher("Fora", "fora", jogo.fora),
-                contexto.botao(if (e.jogadores.isEmpty()) "👕" else "👕 ${e.jogadores.size}", "jogadores-${e.sigla}") { abrirJogadores(e) },
-                contexto.botao("✎", "editar-${e.sigla}") { editar(e) },
-                contexto.botao("🗑", "apagar-${e.sigla}") { apagar(e) },
-            )
-            linhas.addView(contexto.coluna(Gravity.START, identificacao, botoes).apply {
+            // Duas filas com botões de largura igual, para caberem sempre (também com o telemóvel ao alto)
+            fun fila(vararg bs: View) = LinearLayout(contexto).apply {
+                for (v in bs) addView(v, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(contexto.dp(3), contexto.dp(3), contexto.dp(3), contexto.dp(3)) })
+            }
+            val botoes = LinearLayout(contexto).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(fila(escolher("Casa", "casa", jogo.casa), escolher("Fora", "fora", jogo.fora)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                addView(
+                    fila(
+                        contexto.botao(if (e.jogadores.isEmpty()) "👕" else "👕 ${e.jogadores.size}", "jogadores-${e.sigla}") { abrirJogadores(e) },
+                        contexto.botao("✎", "editar-${e.sigla}") { editar(e) },
+                        contexto.botao("🗑", "apagar-${e.sigla}") { apagar(e) },
+                    ),
+                    LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
+                )
+            }
+            linhas.addView(contexto.coluna(Gravity.START, identificacao).apply {
+                addView(botoes, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 background = GradientDrawable().apply {
                     setColor(0xFF111827.toInt())
                     cornerRadius = contexto.dp(12).toFloat()
