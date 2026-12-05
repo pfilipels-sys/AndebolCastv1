@@ -23,6 +23,7 @@ enum class EstadoEmissao { A_LIGAR, EM_DIRETO, FALHOU, PARADA }
  * com o som em AAC e enviam-se por RTMP.
  */
 class Emissao(
+    private val contexto: android.content.Context,
     private val endereco: EnderecoRtmp,
     private val comSom: Boolean,
     private val largura: Int,
@@ -44,7 +45,11 @@ class Emissao(
     private var baseUs = 0L
     private val destino = RectF()
 
+    private fun passo(texto: String) = Diagnostico.registar(contexto, "emissão: $texto")
+    private var imagens = 0
+
     private fun mudar(novo: EstadoEmissao, texto: String? = null) {
+        passo("estado $novo ${texto.orEmpty()}")
         estado = novo
         aoMudar(novo, texto)
     }
@@ -68,10 +73,15 @@ class Emissao(
             }
             cliente = rtmp
             val som = if (comSom) prepararSom() else null
+            passo("a ligar a ${endereco.servidor}, som=${som != null}")
             rtmp.ligar(largura, altura, FPS, KBPS_VIDEO, som != null)
+            passo("ligado")
             baseUs = System.nanoTime() / 1000
             prepararVideo(rtmp)
-            if (som != null) arrancarSom(som, rtmp)
+            passo("codificador de vídeo pronto")
+            if (som != null) {
+                try { arrancarSom(som, rtmp); passo("som pronto") } catch (e: Throwable) { passo("sem som: ${e.message}") }
+            }
             if (!ativa) { libertar(); return }
             mudar(EstadoEmissao.EM_DIRETO)
         } catch (e: Throwable) {
@@ -163,7 +173,8 @@ class Emissao(
             }
             plano.buffer.rewind()
             b.copyPixelsFromBuffer(plano.buffer)
-            val canvas = alvo.lockHardwareCanvas()
+            if (imagens++ % 300 == 0) passo("imagem $imagens, ${imagem.width}x${imagem.height} rot ${imagem.imageInfo.rotationDegrees} corte ${imagem.cropRect}")
+            val canvas = alvo.lockCanvas(null)
             try {
                 desenhar(canvas, b, imagem)
             } finally {

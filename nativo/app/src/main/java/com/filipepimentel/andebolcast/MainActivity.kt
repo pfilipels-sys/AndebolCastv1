@@ -211,6 +211,7 @@ class MainActivity : ComponentActivity(), Acoes {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Diagnostico.instalar(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= 28) {
             window.attributes = window.attributes.apply {
@@ -233,6 +234,7 @@ class MainActivity : ComponentActivity(), Acoes {
         raiz.addView(palco, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         comando = ComandoRemoto(this, raiz, ::receber, ::comandoMudou, ::sairDoComando)
         setContentView(raiz)
+        Diagnostico.relatorioAnterior(this)?.let { Diagnostico.mostrar(this, it) }
         if (definicoes.avisarVersoes) Atualizacoes.avisar(this) { Thread(it).start() }
         aplicarProporcao()
         construirEcra(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
@@ -434,6 +436,7 @@ class MainActivity : ComponentActivity(), Acoes {
         val deitado = ecra.deitado
         val geracao = ++geracaoEmissao
         val nova = Emissao(
+            this,
             endereco,
             !gravador.semSom && temPermissao(Manifest.permission.RECORD_AUDIO),
             if (deitado) 1280 else 720,
