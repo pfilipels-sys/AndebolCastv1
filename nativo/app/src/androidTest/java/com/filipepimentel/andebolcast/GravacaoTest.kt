@@ -516,11 +516,11 @@ class GravacaoTest {
             noDialogo("jogador-nome-$i").perform(scrollTo(), replaceText("Jogador $i"))
         }
         // Dois jogadores com a mesma camisola não se guardam
-        noDialogo("jogadores-guardar").perform(scrollTo(), click())
+        noDialogo("jogadores-guardar").perform(click())
         noDialogo("jogadores-guardar").check(matches(isDisplayed()))
         noDialogo("jogador-numero-1").perform(scrollTo(), replaceText("12"))
         captura("jogadores")
-        noDialogo("jogadores-guardar").perform(scrollTo(), click())
+        noDialogo("jogadores-guardar").perform(click())
         SystemClock.sleep(500)
         val ficheiro = File(contexto.filesDir, "equipas.json")
         val guardados = Equipas.ler(ficheiro.readText()).single().jogadores

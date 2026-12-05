@@ -1,6 +1,7 @@
 package com.filipepimentel.andebolcast
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.Dialog
 import android.graphics.Color
 import android.text.Editable
@@ -66,40 +67,28 @@ class EcraJogadores(
     }
 
     fun mostrar() {
-        val corpo = LinearLayout(contexto).apply {
+        val pagina = LinearLayout(contexto).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(contexto.dp(14), contexto.dp(4), contexto.dp(14), contexto.dp(14))
-            addView(contexto.linha(botaoFoto, botaoImagem))
-            addView(estado)
-            addView(encontrados)
-            addView(contexto.titulo("Camisola  ·  Nome"))
-            addView(linhas)
-            addView(contexto.botao("+ Adicionar jogador", "jogadores-novo") { adicionar() }, contexto.margens(MATCH_PARENT))
-            addView(estadoGuardar)
-            addView(contexto.botao("Guardar jogadores", "jogadores-guardar", AZUL) { guardar() }, contexto.margens(MATCH_PARENT))
+            setPadding(contexto.dp(14), contexto.dp(8), contexto.dp(14), contexto.dp(8))
         }
-        val cabecalho = LinearLayout(contexto).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(contexto.dp(16), contexto.dp(8), contexto.dp(16), contexto.dp(4))
-            addView(TextView(contexto).apply {
-                text = "👕 ${equipa.sigla}"
-                textSize = 20f
-                setTextColor(Color.WHITE)
-            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(contexto.botao("✕", "jogadores-fechar") { fechar() })
-        }
-        janela = Dialog(atividade, android.R.style.Theme_Material_NoActionBar).apply {
-            setContentView(LinearLayout(contexto).apply {
-                orientation = LinearLayout.VERTICAL
-                fitsSystemWindows = true
-                setBackgroundColor(0xFF090D16.toInt())
-                addView(cabecalho)
-                addView(ScrollView(contexto).apply { addView(corpo) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            })
-            window?.setLayout(MATCH_PARENT, MATCH_PARENT)
-            window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            setOnCancelListener { fechar() }
-            setOnKeyListener { _, tecla, evento ->
+        pagina.acrescentarCaixa(contexto.caixaDeJanela(
+            contexto.titulo("Importar jogadores"),
+            contexto.linha(botaoFoto, botaoImagem),
+            estado,
+            encontrados,
+        ))
+        pagina.acrescentarCaixa(contexto.caixaDeJanela(
+            contexto.titulo("Camisola  ·  Nome"),
+            linhas,
+            contexto.botao("+ Adicionar jogador", "jogadores-novo") { adicionar() }.also { it.layoutParams = contexto.margens(MATCH_PARENT) },
+            estadoGuardar,
+        ))
+        janela = AlertDialog.Builder(contexto)
+            .setTitle("👕 ${equipa.sigla}")
+            .setView(ScrollView(contexto).apply { addView(pagina) })
+            .setPositiveButton("Guardar", null)
+            .setNegativeButton("Fechar", null)
+            .setOnKeyListener { _, tecla, evento ->
                 if (tecla == android.view.KeyEvent.KEYCODE_BACK && evento.action == android.view.KeyEvent.ACTION_UP) {
                     fechar()
                     true
@@ -107,9 +96,15 @@ class EcraJogadores(
                     false
                 }
             }
-            setOnDismissListener { aoFechar() }
-            show()
-        }
+            .setOnDismissListener { aoFechar() }
+            .create().apply {
+                setCanceledOnTouchOutside(false)
+                window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+                show()
+                // Os botões ficam sempre visíveis e não fecham a janela sozinhos (guardar valida, fechar pergunta)
+                getButton(AlertDialog.BUTTON_POSITIVE).apply { tag = "jogadores-guardar"; setOnClickListener { guardar() } }
+                getButton(AlertDialog.BUTTON_NEGATIVE).apply { tag = "jogadores-fechar"; setOnClickListener { fechar() } }
+            }
         desenhar()
     }
 

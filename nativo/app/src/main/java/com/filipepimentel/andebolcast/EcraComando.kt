@@ -38,11 +38,12 @@ class EcraComando(
         val contexto = atividade.temaDeJanela()
         val conteudo = LinearLayout(contexto).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(contexto.dp(20), contexto.dp(8), contexto.dp(20), contexto.dp(8))
+            setPadding(contexto.dp(14), contexto.dp(8), contexto.dp(14), contexto.dp(8))
         }
-        conteudo.addView(contexto.titulo("Este telemóvel é a CÂMARA"))
+        val camara = contexto.caixaDeJanela()
+        camara.addView(contexto.titulo("Este telemóvel é a CÂMARA"))
         val codigo = comando.codigo.orEmpty()
-        conteudo.addView(TextView(contexto).apply {
+        camara.addView(TextView(contexto).apply {
             text = codigo
             tag = "codigo-camara"
             textSize = 34f
@@ -51,11 +52,11 @@ class EcraComando(
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
         })
-        conteudo.addView(TextView(contexto).apply {
+        camara.addView(TextView(contexto).apply {
             text = "No outro telemóvel, abra a AndebolCast, toque em 📱 e escreva este código. " +
                 "Sem a aplicação, leia o QR Code para abrir o comando na Internet."
         })
-        conteudo.addView(
+        camara.addView(
             ImageView(contexto).apply {
                 setImageBitmap(qr("https://andebolcast.netlify.app/?remote=$codigo"))
             },
@@ -68,15 +69,17 @@ class EcraComando(
             tag = "estado-comando"
             gravity = Gravity.CENTER
             setTextColor(0xFF6EE7B7.toInt())
-            conteudo.addView(this)
+            camara.addView(this)
         }
         atualizar()
+        conteudo.acrescentarCaixa(camara)
+        val outroTelemovel = contexto.caixaDeJanela()
 
-        conteudo.addView(contexto.titulo("Este telemóvel vai ser o COMANDO"))
+        outroTelemovel.addView(contexto.titulo("Este telemóvel vai ser o COMANDO"))
         val outro = contexto.campo("", "codigo-ligar", 6, "Código de 6 letras")
-        conteudo.addView(outro)
+        outroTelemovel.addView(outro)
         var janela: AlertDialog? = null
-        conteudo.addView(
+        outroTelemovel.addView(
             contexto.botao("Ligar", "ligar-comando", AZUL) {
                 val escrito = outro.text.toString().trim()
                 if (escrito.length >= 4) {
@@ -86,6 +89,7 @@ class EcraComando(
             },
             contexto.margens(),
         )
+        conteudo.acrescentarCaixa(outroTelemovel)
         janela = AlertDialog.Builder(contexto)
             .setTitle("📱 Controlo por outro telemóvel")
             .setView(ScrollView(contexto).apply { addView(conteudo) })

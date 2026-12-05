@@ -189,3 +189,20 @@ class EscolhaDeCor(contexto: Context, inicial: Int, comCodigo: Boolean = false) 
         }
     }
 }
+
+/** Caixa de cantos arredondados, igual às do menu de opções. */
+fun Context.caixaDeJanela(vararg filhos: android.view.View) = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+    setPadding(dp(14), dp(4), dp(14), dp(12))
+    pintar(0xFF111827.toInt(), 16)
+    for (f in filhos) addView(f)
+}
+
+/** Acrescenta uma caixa (ver [caixaDeJanela]) à página de uma janela, com a mesma margem das opções. */
+fun LinearLayout.acrescentarCaixa(caixa: android.view.View) {
+    addView(
+        caixa,
+        LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { setMargins(0, context.dp(6), 0, context.dp(6)) },
+    )
+}

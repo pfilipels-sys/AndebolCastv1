@@ -22,7 +22,7 @@ class EcraDestaques(
     private val contexto = atividade.temaDeJanela()
     private val conteudo = LinearLayout(contexto).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(contexto.dp(16), contexto.dp(8), contexto.dp(16), contexto.dp(8))
+        setPadding(contexto.dp(14), contexto.dp(8), contexto.dp(14), contexto.dp(8))
     }
 
     fun mostrar() {
@@ -38,11 +38,11 @@ class EcraDestaques(
     private fun desenhar() {
         conteudo.removeAllViews()
         if (porCriar > 0) {
-            conteudo.addView(contexto.titulo("$porCriar destaque(s) ficam prontos quando parar a gravação."))
+            conteudo.acrescentarCaixa(contexto.caixaDeJanela(contexto.titulo("$porCriar destaque(s) ficam prontos quando parar a gravação.")))
         }
         val lista = destaques.listar()
         if (lista.isEmpty() && porCriar == 0) {
-            conteudo.addView(TextView(contexto).apply { text = "Ainda não há destaques." })
+            conteudo.acrescentarCaixa(contexto.caixaDeJanela(TextView(contexto).apply { text = "Ainda não há destaques."; setPadding(0, contexto.dp(12), 0, contexto.dp(4)) }))
         }
         lista.forEachIndexed { i, d ->
             val nome = TextView(contexto).apply {
@@ -60,7 +60,7 @@ class EcraDestaques(
                     }
                 },
             )
-            conteudo.addView(contexto.coluna(Gravity.START, nome, botoes))
+            conteudo.acrescentarCaixa(contexto.caixaDeJanela(nome.apply { setPadding(0, contexto.dp(10), 0, contexto.dp(4)) }, botoes))
         }
     }
 }
