@@ -68,6 +68,16 @@ class Ecra(private val contexto: Context, val deitado: Boolean, private val acoe
         textSize = 15f
         gravity = Gravity.CENTER
     }
+    /** "● DIRETO" enquanto emite para o YouTube. */
+    val indicadorDireto = TextView(contexto).apply {
+        tag = "direto"
+        setTextColor(Color.WHITE)
+        textSize = 12f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        setPadding(contexto.dp(10), contexto.dp(4), contexto.dp(10), contexto.dp(4))
+        pintar(0xFFDC2626.toInt(), 12)
+        visibility = View.GONE
+    }
     val botaoVer = contexto.botao("▶ Ver", "ver-video", AZUL) {}
     val botaoPartilhar = contexto.botao("📤 Partilhar", "partilhar-video", AZUL) {}
     val accoesDoAviso: LinearLayout = contexto.linha(
@@ -129,6 +139,12 @@ class Ecra(private val contexto: Context, val deitado: Boolean, private val acoe
             )
         }
         escondiveis.addAll(listOf(ferramentas, botaoParte, botaoDestaques, botaoDestaque, reiniciar, blocoCasa, blocoFora, botaoGravar, botaoTempo))
+        raiz.addView(
+            indicadorDireto,
+            FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                setMargins(0, 0, 0, contexto.dp(84))
+            },
+        )
         raiz.addView(
             aviso,
             FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER).apply {

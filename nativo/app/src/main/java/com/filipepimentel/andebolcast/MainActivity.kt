@@ -33,12 +33,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.core.AspectRatio
 import androidx.camera.core.Camera
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.core.UseCaseGroup
 import androidx.camera.core.ViewPort
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.FallbackStrategy
 import androidx.camera.video.Quality
@@ -66,6 +68,10 @@ class MainActivity : ComponentActivity(), Acoes {
     private var definicoes = Definicoes()
     private lateinit var memoria: Memoria
     private lateinit var sobreposicao: Sobreposicao
+    private var emissao: Emissao? = null
+    private var geracaoEmissao = 0
+    private var analiseIndisponivel = false
+    private val linhaEmissao = Executors.newSingleThreadExecutor()
     private lateinit var gravador: Gravador
 
     // ---------- Câmara ----------
@@ -274,6 +280,8 @@ class MainActivity : ComponentActivity(), Acoes {
         fornecedor?.unbindAll()
         comando.terminar()
         trabalhos.shutdown() // os destaques em curso acabam de ser criados
+        emissao?.let { e -> Thread { e.parar() }.start() }
+        linhaEmissao.shutdown()
         sobreposicao.fechar()
         super.onDestroy()
     }
@@ -406,6 +414,62 @@ class MainActivity : ComponentActivity(), Acoes {
         atualizar()
     }
 
+    private fun semDireto(p: ProcessCameraProvider, e: Exception) {
+        Log.e("AndebolCast", "A câmara não aceita a emissão em direto", e)
+        analiseIndisponivel = true
+        mostrarAviso("Este telemóvel não consegue emitir em direto ao mesmo tempo que grava. A gravação funciona normalmente.")
+        associar(p)
+    }
+
+    /** A emissão em direto está ligada e tem endereço e chave válidos. */
+    private fun querDireto() = definicoes.direto && !analiseIndisponivel &&
+        definicoes.diretoChave.isNotBlank() && EnderecoRtmp.ler(definicoes.diretoUrl, definicoes.diretoChave) != null
+
+    private fun iniciarEmissao() {
+        if (!querDireto()) {
+            if (definicoes.direto) mostrarAviso("Não emito em direto: falta a chave de transmissão ou o endereço é inválido (Opções).")
+            return
+        }
+        val endereco = EnderecoRtmp.ler(definicoes.diretoUrl, definicoes.diretoChave) ?: return
+        val deitado = ecra.deitado
+        val geracao = ++geracaoEmissao
+        val nova = Emissao(
+            endereco,
+            !gravador.semSom && temPermissao(Manifest.permission.RECORD_AUDIO),
+            if (deitado) 1280 else 720,
+            if (deitado) 720 else 1280,
+            sobreposicao.novoMarcador(),
+            { sobreposicao.quadro },
+        ) { estado, texto -> runOnUiThread { if (geracao == geracaoEmissao) emissaoMudou(estado, texto) } }
+        emissao = nova
+        nova.iniciar()
+    }
+
+    private fun emissaoMudou(estado: EstadoEmissao, texto: String?) {
+        val indicador = ecra.indicadorDireto
+        when (estado) {
+            EstadoEmissao.A_LIGAR -> { indicador.text = "● A LIGAR…"; indicador.visibility = View.VISIBLE }
+            EstadoEmissao.EM_DIRETO -> { indicador.text = "● DIRETO"; indicador.visibility = View.VISIBLE }
+            EstadoEmissao.FALHOU -> {
+                indicador.visibility = View.GONE
+                mostrarAviso("A emissão em direto parou${texto?.let { ": $it" }.orEmpty()}.\nA gravação continua; vou tentar ligar outra vez.")
+                emissao = null
+                relogio.postDelayed({
+                    if (gravador.aGravar && emissao == null && !isDestroyed) iniciarEmissao()
+                }, 8000)
+            }
+            EstadoEmissao.PARADA -> indicador.visibility = View.GONE
+        }
+    }
+
+    private fun pararEmissao() {
+        geracaoEmissao++
+        val e = emissao
+        emissao = null
+        if (!isDestroyed) ecra.indicadorDireto.visibility = View.GONE
+        if (e != null) Thread { e.parar() }.start()
+    }
+
     /** Desliga o que estiver ligado e liga a lente que corresponde ao zoom atual. */
     private fun associar(p: ProcessCameraProvider) {
         val rotacao = rotacaoDoEcra()
@@ -440,6 +504,33 @@ class MainActivity : ComponentActivity(), Acoes {
         nova.setSurfaceProvider(ecra.imagem.surfaceProvider)
         val saida = construtorDoVideo.build()
         saida.targetRotation = rotacao
+        // Para emitir em direto a CameraX também entrega as imagens a esta análise
+        val analise = if (querDireto()) {
+            ImageAnalysis.Builder()
+                .setResolutionSelector(
+                    ResolutionSelector.Builder()
+                        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
+                        .setResolutionStrategy(
+                            ResolutionStrategy(android.util.Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER),
+                        )
+                        .build(),
+                )
+                .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .setTargetRotation(rotacao)
+                .build()
+                .also { a ->
+                    a.setAnalyzer(linhaEmissao) { imagem ->
+                        try {
+                            emissao?.quadro(imagem)
+                        } finally {
+                            imagem.close()
+                        }
+                    }
+                }
+        } else {
+            null
+        }
 
         p.unbindAll()
         camara = null
@@ -457,6 +548,7 @@ class MainActivity : ComponentActivity(), Acoes {
             .setViewPort(ViewPort.Builder(proporcao, rotacao).build())
             .addUseCase(nova)
             .addUseCase(saida)
+            .apply { analise?.let { addUseCase(it) } }
             .addEffect(sobreposicao.novoEfeito())
             .build()
         previsao = nova
@@ -466,6 +558,7 @@ class MainActivity : ComponentActivity(), Acoes {
             try {
                 p.bindToLifecycle(this, camaras!!.seletor(larga), usos)
             } catch (e: Exception) {
+                if (analise != null) return semDireto(p, e)
                 // Há telemóveis que anunciam a lente mas não a deixam usar
                 Log.e("AndebolCast", "A grande angular não abriu", e)
                 plano = PlanoZoom(atual.principal)
@@ -474,7 +567,12 @@ class MainActivity : ComponentActivity(), Acoes {
                 return associar(p)
             }
         } else {
-            p.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, usos)
+            try {
+                p.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, usos)
+            } catch (e: Exception) {
+                if (analise == null) throw e
+                return semDireto(p, e)
+            }
         }
         entrega = novaEntrega
         lentePedida = fisica
@@ -620,6 +718,7 @@ class MainActivity : ComponentActivity(), Acoes {
             marcas.clear()
             ecra.aviso.visibility = View.GONE
             gravador.iniciar(saida, nome = { jogo.nomeFicheiro() }, aoMudar = ::atualizar, aoTerminar = ::terminou)
+            iniciarEmissao()
             aplicarProporcao()
             // Só ao começar a gravar a 1.ª parte, antes de o jogo começar
             apresentacao = if (jogo.parte == 0 && !jogo.aContar && jogo.segundos == 0) montarApresentacao() else null
@@ -631,6 +730,7 @@ class MainActivity : ComponentActivity(), Acoes {
     }
 
     private fun terminou(r: VideoGuardado) {
+        pararEmissao()
         apresentacao = null
         val pedidos = marcas.toList()
         marcas.clear()

@@ -152,6 +152,21 @@ class EcraOpcoes(
         conteudo.addView(estadoPatrocinio)
         desenharLogoPatrocinio()
         caixa()
+        conteudo.addView(contexto.titulo("Emitir em direto (YouTube)"))
+        val direto = escolha("Emitir também em direto quando começo a gravar", "direto", definicoes.direto)
+        val diretoUrl = contexto.campo(definicoes.diretoUrl, "direto-url", 200, "Endereço do servidor")
+            .apply { inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI }
+        conteudo.addView(diretoUrl)
+        val diretoChave = contexto.campo(definicoes.diretoChave, "direto-chave", 80, "Chave de transmissão")
+            .apply { inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
+        conteudo.addView(diretoChave)
+        conteudo.addView(TextView(contexto).apply {
+            text = "No YouTube Studio, em Criar → Transmitir em direto, copie a \"Chave de transmissão\". " +
+                "Precisa de boa rede (cerca de 3 Mbps de envio). A gravação no telemóvel continua igual."
+            setTextColor(0xFFCBD5E1.toInt())
+            textSize = 12f
+        })
+        caixa()
         conteudo.addView(contexto.titulo("Outras opções"))
         val emblema = escolha("Mostrar logótipo AndebolCast no marcador do vídeo", "emblema", jogo.mostrarEmblema)
         val destaques = escolha("Botão Destaque (10 s antes e 10 s depois)", "destaques-ligados", definicoes.destaques)
@@ -230,6 +245,12 @@ class EcraOpcoes(
                 definicoes.transparenciaBotoes = transparencia.progress
                 definicoes.patrocinioTexto = patrocinioTexto.text.toString().trim()
                 definicoes.patrocinioLogo = logoDoPatrocinio
+                val diretoAntes = Triple(definicoes.direto, definicoes.diretoUrl, definicoes.diretoChave)
+                if (!aGravar) {
+                    definicoes.direto = direto.isChecked
+                    definicoes.diretoUrl = diretoUrl.text.toString().trim().ifBlank { EnderecoDireto.YOUTUBE }
+                    definicoes.diretoChave = diretoChave.text.toString().trim()
+                }
                 var mudouCamara = false
                 if (!aGravar) {
                     val novaQualidade = qualidade()
@@ -237,6 +258,7 @@ class EcraOpcoes(
                     mudouCamara = novaQualidade != definicoes.qualidade || novaProporcao != definicoes.proporcao
                     definicoes.qualidade = novaQualidade
                     definicoes.proporcao = novaProporcao
+                    if (definicoes.direto != diretoAntes.first) mudouCamara = true
                 }
                 aoGuardar(mudouCamara)
             }

@@ -252,6 +252,29 @@ class GravacaoTest {
         }
     }
 
+    /** Emite para um servidor RTMP no computador do teste (ffmpeg à escuta); o CI confirma depois o que chegou. */
+    @Test
+    fun emiteEmDireto() {
+        preferencias.edit()
+            .putString("proporcao", "HORIZONTAL")
+            .putString("casa.nome", "DIRETA")
+            .putString("fora.nome", "REDE")
+            .putBoolean("direto", true)
+            .putString("direto-url", "rtmp://10.0.2.2:19350/live")
+            .putString("direto-chave", "teste")
+            .commit()
+        abrir()
+        tocar("gravar")
+        esperar("a emissão em direto", 60_000) {
+            naVista("direto") { (it as TextView).visibility == View.VISIBLE && it.text.toString().contains("DIRETO") }
+        }
+        SystemClock.sleep(9_000)
+        captura("emissao-direto")
+        pararEEsperar()
+        esperar("fechar a emissão") { naVista("direto") { it.visibility == View.GONE } }
+        cenario.close()
+    }
+
     @Test
     fun emAutomaticoAImagemEncheOEcra() {
         preferencias.edit()
