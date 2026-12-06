@@ -1,6 +1,5 @@
 package com.filipepimentel.andebolcast
 
-import com.sun.net.httpserver.HttpServer
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -8,28 +7,50 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.net.InetSocketAddress
+import java.io.ByteArrayOutputStream
+import java.net.ServerSocket
 
 /** Um "Google" falso no computador, para confirmar a sequência de pedidos que a aplicação faz. */
 class YouTubeTest {
-    private lateinit var servidor: HttpServer
+    private lateinit var servidor: ServerSocket
     private val pedidos = mutableListOf<String>()
     private val corpos = mutableMapOf<String, String>()
     private var pendentes = 1
     private var estadoEmissao = "ready"
     private var streamExiste = false
-    private val base get() = "http://127.0.0.1:${servidor.address.port}"
+    private val base get() = "http://127.0.0.1:${servidor.localPort}"
 
     @Before
     fun ligar() {
-        servidor = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        servidor.createContext("/") { t ->
-            val corpo = t.requestBody.readBytes().toString(Charsets.UTF_8)
-            val chave = t.requestMethod + " " + t.requestURI.path + (t.requestURI.rawQuery?.let { "?$it" } ?: "")
-            pedidos += chave
-            corpos[chave] = corpo
-            val auth = t.requestHeaders.getFirst("Authorization")
-            var codigo = 200
+        servidor = ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))
+        Thread {
+            while (!servidor.isClosed) {
+                val s = try { servidor.accept() } catch (_: Exception) { break }
+                Thread {
+                    s.use { ligacao ->
+                        val entrada = ligacao.getInputStream().buffered()
+                        fun linha(): String {
+                            val b = ByteArrayOutputStream()
+                            while (true) {
+                                val c = entrada.read()
+                                if (c < 0 || c == '\n'.code) break
+                                if (c != '\r'.code) b.write(c)
+                            }
+                            return b.toString(Charsets.UTF_8)
+                        }
+                        val pedido = linha().split(" ")
+                        var tamanho = 0
+                        var auth: String? = null
+                        while (true) {
+                            val h = linha()
+                            if (h.isEmpty()) break
+                            if (h.startsWith("Content-Length:", ignoreCase = true)) tamanho = h.substringAfter(":").trim().toInt()
+                            if (h.startsWith("Authorization:", ignoreCase = true)) auth = h.substringAfter(":").trim()
+                        }
+                        val corpo = String(entrada.readNBytes(tamanho), Charsets.UTF_8)
+                        val chave = pedido[0] + " " + pedido[1]
+                        synchronized(pedidos) { pedidos += chave; corpos[chave] = corpo }
+                        var codigo = 200
             val resposta = when {
                 chave.startsWith("POST /device/code") ->
                     """{"user_code":"ABCD-EFGH","device_code":"dc","verification_url":"https://www.google.com/device","expires_in":600,"interval":1}"""
@@ -55,15 +76,17 @@ class YouTubeTest {
                 chave.startsWith("GET /youtube/v3/liveBroadcasts") -> """{"items":[{"status":{"lifeCycleStatus":"$estadoEmissao"}}]}"""
                 else -> { codigo = 404; """{"error":{"message":"não existe"}}""" }
             }
-            val bytes = resposta.toByteArray()
-            t.sendResponseHeaders(codigo, bytes.size.toLong())
-            t.responseBody.use { it.write(bytes) }
-        }
-        servidor.start()
+                        val bytes = resposta.toByteArray()
+                        val cabecalho = "HTTP/1.1 $codigo X\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+                        ligacao.getOutputStream().apply { write(cabecalho.toByteArray()); write(bytes); flush() }
+                    }
+                }.start()
+            }
+        }.start()
     }
 
     @After
-    fun desligar() = servidor.stop(0)
+    fun desligar() = servidor.close()
 
     private fun conta(renovacao: String = "") = ContaYouTube("cliente", "segredo", renovacao, base, "$base/youtube/v3")
 
