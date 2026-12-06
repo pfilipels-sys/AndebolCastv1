@@ -11,7 +11,7 @@ import android.widget.Toast
 /** Janela que mostra o código para escrever em google.com/device e espera pela autorização. */
 object EntradaGoogle {
     fun iniciar(atividade: Activity, conta: ContaYouTube, aoLigar: (ficha: String) -> Unit) {
-        @Volatile var cancelado = false
+        val cancelado = java.util.concurrent.atomic.AtomicBoolean(false)
         Thread({
             try {
                 val c = conta.pedirCodigo()
@@ -29,8 +29,8 @@ object EntradaGoogle {
                                 "3. Escolha a conta e aceite. Esta janela fecha sozinha.",
                         )
                         .setPositiveButton("Abrir", null)
-                        .setNegativeButton("Cancelar") { _, _ -> cancelado = true }
-                        .setOnCancelListener { cancelado = true }
+                        .setNegativeButton("Cancelar") { _, _ -> cancelado.set(true) }
+                        .setOnCancelListener { cancelado.set(true) }
                         .create()
                     janela!!.setCanceledOnTouchOutside(false)
                     janela!!.show()
@@ -38,13 +38,13 @@ object EntradaGoogle {
                         runCatching { atividade.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(c.endereco))) }
                     }
                 }
-                val ok = conta.esperarAutorizacao(c) { !cancelado }
+                val ok = conta.esperarAutorizacao(c) { !cancelado.get() }
                 atividade.runOnUiThread {
                     janela?.dismiss()
                     if (ok) {
                         aoLigar(conta.fichaDeRenovacao)
                         Toast.makeText(atividade, "Conta Google ligada", Toast.LENGTH_LONG).show()
-                    } else if (!cancelado) {
+                    } else if (!cancelado.get()) {
                         Toast.makeText(atividade, "O código expirou. Tente outra vez.", Toast.LENGTH_LONG).show()
                     }
                 }
