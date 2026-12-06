@@ -283,6 +283,7 @@ class MainActivity : ComponentActivity(), Acoes {
         comando.terminar()
         trabalhos.shutdown() // os destaques em curso acabam de ser criados
         emissao?.let { e -> Thread { e.parar() }.start() }
+        transmissaoYT?.let { t -> contaYT?.let { c -> Thread { runCatching { c.terminar(t) } }.start() } }
         linhaEmissao.shutdown()
         sobreposicao.fechar()
         super.onDestroy()
@@ -423,18 +424,72 @@ class MainActivity : ComponentActivity(), Acoes {
         associar(p)
     }
 
-    /** A emissão em direto está ligada e tem endereço e chave válidos. */
+    private var transmissaoYT: TransmissaoYouTube? = null
+    private var contaYT: ContaYouTube? = null
+
+    private fun comConta() = definicoes.youtubeFicha.isNotBlank() && definicoes.youtubeCliente.isNotBlank() &&
+        definicoes.youtubeSegredo.isNotBlank()
+
+    /** A emissão em direto está ligada e tem conta Google ou endereço e chave válidos. */
     private fun querDireto() = definicoes.direto && !analiseIndisponivel &&
-        definicoes.diretoChave.isNotBlank() && EnderecoRtmp.ler(definicoes.diretoUrl, definicoes.diretoChave) != null
+        (comConta() || (definicoes.diretoChave.isNotBlank() && EnderecoRtmp.ler(definicoes.diretoUrl, definicoes.diretoChave) != null))
 
     private fun iniciarEmissao() {
         if (!querDireto()) {
-            if (definicoes.direto) mostrarAviso("Não emito em direto: falta a chave de transmissão ou o endereço é inválido (Opções).")
+            if (definicoes.direto) mostrarAviso("Não emito em direto: entre com a conta Google ou indique a chave de transmissão (Opções).")
             return
         }
-        val endereco = EnderecoRtmp.ler(definicoes.diretoUrl, definicoes.diretoChave) ?: return
-        val deitado = ecra.deitado
+        if (comConta()) iniciarComConta() else {
+            val endereco = EnderecoRtmp.ler(definicoes.diretoUrl, definicoes.diretoChave) ?: return
+            arrancarEmissao(endereco)
+        }
+    }
+
+    /** Cria a transmissão no YouTube com a conta Google e só depois liga a emissão. */
+    private fun iniciarComConta() {
         val geracao = ++geracaoEmissao
+        ecra.indicadorDireto.text = "● A PREPARAR…"
+        ecra.indicadorDireto.visibility = View.VISIBLE
+        val conta = ContaYouTube(definicoes.youtubeCliente, definicoes.youtubeSegredo, definicoes.youtubeFicha)
+        val data = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault()).format(java.util.Date())
+        val titulo = "${jogo.casa.nome} vs ${jogo.fora.nome} - $data"
+        val privacidade = definicoes.youtubePrivacidade
+        Thread {
+            try {
+                val t = conta.preparar(titulo, privacidade)
+                runOnUiThread {
+                    if (geracao != geracaoEmissao || isDestroyed) {
+                        Thread { runCatching { conta.terminar(t) } }.start()
+                    } else {
+                        contaYT = conta
+                        transmissaoYT = t
+                        arrancarEmissao(EnderecoRtmp.ler(t.servidor, t.chave)!!, geracao)
+                    }
+                }
+                // O YouTube costuma pôr o direto a andar sozinho; se não, passa-se aqui
+                repeat(25) {
+                    Thread.sleep(2000)
+                    if (geracao != geracaoEmissao) return@Thread
+                    val estado = runCatching { conta.garantirDireto(t) }.getOrDefault("")
+                    if (estado == "live") {
+                        runOnUiThread { if (geracao == geracaoEmissao) mostrarAviso("Em direto no YouTube\n${t.ligacao}", fixo = false) }
+                        return@Thread
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("AndebolCast", "YouTube", e)
+                runOnUiThread {
+                    if (geracao == geracaoEmissao) {
+                        ecra.indicadorDireto.visibility = View.GONE
+                        mostrarAviso("YouTube: ${e.message}\nA gravação continua.")
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun arrancarEmissao(endereco: EnderecoRtmp, geracaoAtual: Int = ++geracaoEmissao) {
+        val deitado = ecra.deitado
         val nova = Emissao(
             this,
             endereco,
@@ -443,7 +498,7 @@ class MainActivity : ComponentActivity(), Acoes {
             if (deitado) 720 else 1280,
             sobreposicao.novoMarcador(),
             { sobreposicao.quadro },
-        ) { estado, texto -> runOnUiThread { if (geracao == geracaoEmissao) emissaoMudou(estado, texto) } }
+        ) { estado, texto -> runOnUiThread { if (geracaoAtual == geracaoEmissao) emissaoMudou(estado, texto) } }
         emissao = nova
         nova.iniciar()
     }
@@ -458,7 +513,10 @@ class MainActivity : ComponentActivity(), Acoes {
                 mostrarAviso("A emissão em direto parou${texto?.let { ": $it" }.orEmpty()}.\nA gravação continua; vou tentar ligar outra vez.")
                 emissao = null
                 relogio.postDelayed({
-                    if (gravador.aGravar && emissao == null && !isDestroyed) iniciarEmissao()
+                    if (gravador.aGravar && emissao == null && !isDestroyed) {
+                        val t = transmissaoYT
+                        if (t != null) arrancarEmissao(EnderecoRtmp.ler(t.servidor, t.chave)!!) else iniciarEmissao()
+                    }
                 }, 8000)
             }
             EstadoEmissao.PARADA -> indicador.visibility = View.GONE
@@ -471,6 +529,11 @@ class MainActivity : ComponentActivity(), Acoes {
         emissao = null
         if (!isDestroyed) ecra.indicadorDireto.visibility = View.GONE
         if (e != null) Thread { e.parar() }.start()
+        val t = transmissaoYT
+        val c = contaYT
+        transmissaoYT = null
+        contaYT = null
+        if (t != null && c != null) Thread { runCatching { c.terminar(t) } }.start()
     }
 
     /** Desliga o que estiver ligado e liga a lente que corresponde ao zoom atual. */

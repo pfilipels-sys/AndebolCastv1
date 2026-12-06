@@ -20,6 +20,10 @@ data class Definicoes(
     var direto: Boolean = false,
     var diretoUrl: String = EnderecoDireto.YOUTUBE,
     var diretoChave: String = "",
+    var youtubeCliente: String = "",
+    var youtubeSegredo: String = "",
+    var youtubeFicha: String = "",
+    var youtubePrivacidade: String = "unlisted",
 )
 
 object EnderecoDireto {
@@ -54,6 +58,10 @@ class Memoria(contexto: Context) {
         e.putBoolean("direto", definicoes.direto)
         e.putString("direto-url", definicoes.diretoUrl)
         e.putString("direto-chave", definicoes.diretoChave)
+        e.putString("youtube-cliente", definicoes.youtubeCliente)
+        e.putString("youtube-segredo", definicoes.youtubeSegredo)
+        e.putString("youtube-ficha", definicoes.youtubeFicha)
+        e.putString("youtube-privacidade", definicoes.youtubePrivacidade)
         e.apply()
     }
 
@@ -85,6 +93,10 @@ class Memoria(contexto: Context) {
             direto = dados.getBoolean("direto", false),
             diretoUrl = dados.getString("direto-url", null)?.ifBlank { null } ?: EnderecoDireto.YOUTUBE,
             diretoChave = dados.getString("direto-chave", "").orEmpty(),
+            youtubeCliente = dados.getString("youtube-cliente", "").orEmpty(),
+            youtubeSegredo = dados.getString("youtube-segredo", "").orEmpty(),
+            youtubeFicha = dados.getString("youtube-ficha", "").orEmpty(),
+            youtubePrivacidade = dados.getString("youtube-privacidade", null) ?: "unlisted",
         )
     }
 }

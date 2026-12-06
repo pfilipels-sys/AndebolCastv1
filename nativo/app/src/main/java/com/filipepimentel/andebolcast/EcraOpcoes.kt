@@ -154,6 +154,48 @@ class EcraOpcoes(
         caixa()
         conteudo.addView(contexto.titulo("Emitir em direto (YouTube)"))
         val direto = escolha("Emitir também em direto quando começo a gravar", "direto", definicoes.direto)
+        conteudo.addView(contexto.titulo("Conta Google (recomendado)"))
+        val ytCliente = contexto.campo(definicoes.youtubeCliente, "youtube-cliente", 120, "ID de cliente do Google")
+            .apply { inputType = android.text.InputType.TYPE_CLASS_TEXT }
+        val ytSegredo = contexto.campo(definicoes.youtubeSegredo, "youtube-segredo", 80, "Segredo do cliente")
+            .apply { inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
+        conteudo.addView(ytCliente)
+        conteudo.addView(ytSegredo)
+        val ytEstado = TextView(contexto).apply { tag = "youtube-estado" }
+        fun estadoDaConta() {
+            val ligada = definicoes.youtubeFicha.isNotBlank()
+            ytEstado.text = if (ligada) "✓ Conta ligada: o direto é criado e iniciado sozinho." else "Sem conta ligada."
+            ytEstado.setTextColor(if (ligada) 0xFF86EFAC.toInt() else 0xFFCBD5E1.toInt())
+        }
+        estadoDaConta()
+        conteudo.addView(ytEstado)
+        conteudo.addView(contexto.linha(
+            contexto.botao("Entrar com a conta Google", "youtube-entrar") {
+                val cid = ytCliente.text.toString().trim()
+                val seg = ytSegredo.text.toString().trim()
+                if (cid.isEmpty() || seg.isEmpty()) {
+                    android.widget.Toast.makeText(contexto, "Preencha o ID de cliente e o segredo.", android.widget.Toast.LENGTH_LONG).show()
+                } else {
+                    EntradaGoogle.iniciar(atividade, ContaYouTube(cid, seg)) { ficha ->
+                        definicoes.youtubeCliente = cid
+                        definicoes.youtubeSegredo = seg
+                        definicoes.youtubeFicha = ficha
+                        estadoDaConta()
+                        aoGuardar(false)
+                    }
+                }
+            },
+            contexto.botao("Sair", "youtube-sair") {
+                definicoes.youtubeFicha = ""
+                estadoDaConta()
+                aoGuardar(false)
+            },
+        ))
+        val ytPrivacidade = grupo(
+            "Quem vê o direto", "youtube-privacidade",
+            listOf("public" to "Pública", "unlisted" to "Não listada (só com a ligação)", "private" to "Privada"), definicoes.youtubePrivacidade,
+        )
+        conteudo.addView(contexto.titulo("Ou, sem conta: chave de transmissão"))
         val diretoUrl = contexto.campo(definicoes.diretoUrl, "direto-url", 200, "Endereço do servidor")
             .apply { inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI }
         conteudo.addView(diretoUrl)
@@ -250,6 +292,9 @@ class EcraOpcoes(
                     definicoes.direto = direto.isChecked
                     definicoes.diretoUrl = diretoUrl.text.toString().trim().ifBlank { EnderecoDireto.YOUTUBE }
                     definicoes.diretoChave = diretoChave.text.toString().trim()
+                    definicoes.youtubeCliente = ytCliente.text.toString().trim()
+                    definicoes.youtubeSegredo = ytSegredo.text.toString().trim()
+                    definicoes.youtubePrivacidade = ytPrivacidade()
                 }
                 var mudouCamara = false
                 if (!aGravar) {
